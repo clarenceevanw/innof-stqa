@@ -56,7 +56,7 @@ class EventRegistrationService implements EventRegistrationServiceInterface
         return $event;
     }
 
-    public function getAll(EventFilterDTO $filter)
+    public function getAll(EventFilterDTO $filter): LengthAwarePaginator
     {
         $query = $this->registration->query()
             ->with(['user', 'event', 'tickets'])
