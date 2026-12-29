@@ -18,8 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
-            $table->enum('type', array_column(UserType::cases(), 'value'))
-                ->default(UserType::EXTERNAL->value);
+            $table->string('type', 50)->default(UserType::EXTERNAL->value);
             $table->string('nrp')->nullable()->unique(); // Nullable untuk eksternal
             $table->integer('batch')->nullable(); // Angkatan
             $table->string('major')->nullable();
