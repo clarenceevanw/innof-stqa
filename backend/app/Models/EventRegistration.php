@@ -2,24 +2,23 @@
 
 namespace App\Models;
 
-use App\Enum\AttendedStatus;
 use App\Enum\StatusRegistration;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class EventRegistration extends Model
 {
-    use HasUuids;
+    use HasFactory, HasUuids;
+
     protected $table = 'event_registrations';
 
     protected $casts = [
-        'draft_data'      => 'array',
-        'status'          => StatusRegistration::class,
-        'attended_status' => AttendedStatus::class,
-        'check_in_at'     => 'datetime',
-        'check_out_at'    => 'datetime',
+        'draft_data' => 'array',
+        'status' => StatusRegistration::class,
     ];
 
     protected $fillable = [
@@ -30,12 +29,9 @@ class EventRegistration extends Model
         'payment_proof',
         'status',
         'rejection_reason',
-        'attended_status',
-        'check_in_at',
-        'check_out_at',
     ];
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
     }
@@ -50,12 +46,12 @@ class EventRegistration extends Model
         return $this->hasMany(EventTicket::class, 'event_registration_id');
     }
 
-    public function verifiedBy()
+    public function verifiedBy(): BelongsTo
     {
         return $this->belongsTo(Admin::class, 'verified_by', 'id');
     }
 
-    public function evaluation()
+    public function evaluation(): HasOne
     {
         return $this->hasOne(Evaluation::class, 'event_registration_id', 'id');
     }

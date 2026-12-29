@@ -2,34 +2,36 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\EventRegistrationServiceInterface;
 use App\Data\EventFilterDTO;
 use App\Data\SaveDraftDTO;
 use App\Enum\StatusRegistration;
-use App\Http\Requests\Admin\CheckInRequest;
+use App\Exports\EventRegistrationsExport;
 use App\Http\Requests\Admin\UpdateAttendanceRequest;
 use App\Http\Requests\Admin\UpdateStatusRequest;
 use App\Http\Requests\User\Register\SaveDraftRequest;
+use App\Http\Requests\User\Register\SubmitEvaluationRequest;
 use App\Http\Requests\User\Register\SubmitEventRequest;
-use App\Services\EventRegistrationService;
+use App\Http\Resources\EventRegistrationResource;
+use App\Http\Resources\EventTicketResource;
+use App\Http\Resources\TicketResource;
+use App\Services\Eligibility\EligibilityFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
-use App\Exports\EventRegistrationsExport;
-use App\Services\Eligibility\EligibilityFactory;
 
 class EventRegistrationController extends Controller
 {
-    protected $registrationService;
-
-    public function __construct(EventRegistrationService $registrationService)
-    {
-        $this->registrationService = $registrationService;
-    }
+    public function __construct(
+        protected EventRegistrationServiceInterface $registrationService
+    ) {}
 
     public function index(Request $request)
     {
         $filters = EventFilterDTO::fromRequest($request);
         $registrations = $this->registrationService->getAll($filters);
+        $registrations->through(fn ($registration) => new EventRegistrationResource($registration));
+
         return $this->success("Data fetched successfully", $registrations);
     }
 
@@ -113,14 +115,13 @@ class EventRegistrationController extends Controller
         );
         
         $registration = $this->registrationService->saveDraft($dto);
-        return $this->success("Draft berhasil disimpan.", $registration);
+
+        return $this->success("Draft berhasil disimpan.", new EventRegistrationResource($registration));
     }
 
     public function submitFinal(SubmitEventRequest $request, $key)
     {
         $event = $this->registrationService->findEvent($key);
-
-        $user = $request->user();
 
         $uploadedPaymentPath = null;
         if ($request->hasFile('payment_proof')) {
@@ -134,69 +135,58 @@ class EventRegistrationController extends Controller
         );
 
         $registration = $this->registrationService->submitFinal($dto);
-        return $this->success("Pendaftaran event berhasil disubmit.", $registration);
+
+        return $this->success("Pendaftaran event berhasil disubmit.", new EventRegistrationResource($registration));
     }
 
     public function updateStatus(UpdateStatusRequest $request, $id)
     {
         $dto = $request->toDTO($id);
-
         $registration = $this->registrationService->updateStatus($dto);
 
-        return $this->success("Status pendaftaran berhasil diubah", $registration);
+        return $this->success("Status pendaftaran berhasil diubah", new EventRegistrationResource($registration));
     }
 
     public function updateAttendance(UpdateAttendanceRequest $request, $id)
     {
         $attended = $request->validated('attended');
-
         $registration = $this->registrationService->updateAttendance($id, $attended);
 
-        return $this->success("Kehadiran berhasil diupdate", $registration);
+        return $this->success("Kehadiran berhasil diupdate", new EventRegistrationResource($registration));
     }
 
     public function updateTicketAttendance(UpdateAttendanceRequest $request, $id)
     {
         $attended = $request->validated('attended');
-
         $ticket = $this->registrationService->updateTicketAttendance($id, $attended);
 
-        return $this->success("Kehadiran tiket berhasil diupdate", $ticket);
+        return $this->success("Kehadiran tiket berhasil diupdate", new TicketResource($ticket));
     }
-
 
     public function getEvaluationQuestions(Request $request, $key)
     {
         $event = $this->registrationService->findEvent($key);
-        $questions = $event->evaluationQuestions()
-            ->orderBy('sort_order')
-            ->orderBy('created_at')
-            ->get();
+        $questions = $this->registrationService->getEvaluationQuestions($event);
 
         return $this->success("Pertanyaan evaluasi berhasil diambil", $questions);
     }
 
-    public function submitEvaluation(Request $request, $key)
+    public function submitEvaluation(SubmitEvaluationRequest $request, $key)
     {
-        $request->validate([
-            'answers' => 'present|array',
-            'answers.*.question_id' => 'required|exists:evaluation_questions,id',
-            'answers.*.value' => 'nullable',
-        ]);
-
         $event = $this->registrationService->findEvent($key);
         $result = $this->registrationService->submitEvaluationAndCheckOut(
             $request->user(),
             $event->id,
-            $request->answers
+            $request->validated('answers')
         );
 
         return $this->success($result['status'], $result);
     }
 
-    public function getTickets(Request $request) {
+    public function getTickets(Request $request)
+    {
         $tickets = $this->registrationService->getTickets();
-        
-        return $this->success("Tickets fetched successfully", $tickets);
+
+        return $this->success("Tickets fetched successfully", EventTicketResource::collection($tickets));
     }
 }

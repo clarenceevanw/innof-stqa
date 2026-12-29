@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\EventRegistration;
 use App\Models\EventTicket;
-use Illuminate\Http\Request;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class AttendanceLogController extends Controller
 {
@@ -15,15 +14,8 @@ class AttendanceLogController extends Controller
         $userType = $request->query('user_type');
         $eventId  = $request->query('event_id');
         $ticketCategory = $request->query('ticket_category');
-        $perPage  = (int) $request->query('per_page', 15);
+        $perPage  = max(1, (int) $request->query('per_page', 15));
 
-        // Fetch participant IDs once for performance
-        $participantUserIds = collect();
-        $participantUserIds = $participantUserIds->merge(\App\Models\CompetitionRegistration::pluck('user_id'));
-        $participantUserIds = $participantUserIds->merge(\App\Models\CompetitionMember::pluck('user_id'));
-        $participantUserIds = $participantUserIds->unique()->toArray();
-
-        // 1. Fetch checked in tickets
         $ticketLogsQuery = EventTicket::with(['registration.user', 'registration.event'])
             ->whereNotNull('check_in_at');
 
@@ -54,7 +46,7 @@ class AttendanceLogController extends Controller
             $ticketLogsQuery->where('ticket_category', $ticketCategory);
         }
 
-        $ticketLogs = $ticketLogsQuery->get()->map(function ($ticket) {
+        $mergedLogs = $ticketLogsQuery->orderByDesc('check_in_at')->get()->map(function ($ticket) {
             $reg  = $ticket->registration;
             $user = $reg ? $reg->user : null;
             $evt  = $reg ? $reg->event : null;
@@ -75,72 +67,7 @@ class AttendanceLogController extends Controller
                 'scan_date'   => $checkInTime ? $checkInTime->format('d M Y') : '-',
                 'scan_time'   => $checkInTime ? $checkInTime->format('H:i:s') : '-',
             ];
-        });
-
-        // 2. Fetch checked in event registrations without tickets (single event registrations)
-        $regLogsQuery = EventRegistration::with(['user', 'event'])
-            ->whereNotNull('check_in_at')
-            ->doesntHave('tickets');
-
-        if ($search) {
-            $regLogsQuery->where(function ($q) use ($search) {
-                $q->whereHas('user', function ($u) use ($search) {
-                    $u->where('name', 'like', "%{$search}%")
-                      ->orWhere('email', 'like', "%{$search}%");
-                });
-            });
-        }
-
-        if ($userType && $userType !== 'ALL') {
-            $regLogsQuery->whereHas('user', function ($u) use ($userType) {
-                $u->where('type', $userType);
-            });
-        }
-
-        if ($eventId) {
-            $regLogsQuery->where('event_id', $eventId);
-        }
-
-        if ($ticketCategory && $ticketCategory !== 'ALL') {
-            if ($ticketCategory === 'dft22') {
-                $regLogsQuery->whereRaw('1 = 0'); // Single ticket cannot be dft22
-            } elseif ($ticketCategory === 'competition_participant') {
-                $regLogsQuery->whereIn('user_id', $participantUserIds);
-            } elseif ($ticketCategory === 'guest') {
-                $regLogsQuery->whereNotIn('user_id', $participantUserIds);
-            }
-        }
-
-        $regLogs = $regLogsQuery->get()->map(function ($reg) use ($participantUserIds) {
-            $user = $reg->user;
-            $evt  = $reg->event;
-            $checkInTime = $reg->check_in_at ? Carbon::parse($reg->check_in_at) : null;
-            
-            $category = 'guest';
-            if ($user && in_array($user->id, $participantUserIds)) {
-                $category = 'competition_participant';
-            }
-
-            return [
-                'id'          => $reg->id,
-                'source_type' => 'registration',
-                'user_name'   => $user ? $user->name : 'N/A',
-                'user_type'   => $user ? (is_object($user->type) ? $user->type->value : $user->type) : 'EXTERNAL',
-                'email'       => $user ? $user->email : null,
-                'institution' => $user ? $user->institution : '-',
-                'ticket_code' => strtoupper($reg->id),
-                'event_title' => $evt ? $evt->title : 'N/A',
-                'ticket_category' => $category,
-                'check_in_at' => $checkInTime ? $checkInTime->toIso8601String() : null,
-                'scan_date'   => $checkInTime ? $checkInTime->format('d M Y') : '-',
-                'scan_time'   => $checkInTime ? $checkInTime->format('H:i:s') : '-',
-            ];
-        });
-
-        // 3. Merge and sort by check_in_at DESC
-        $mergedLogs = $ticketLogs->concat($regLogs)
-            ->sortByDesc('check_in_at')
-            ->values();
+        })->values();
 
         // Calculate statistics
         $stats = [
@@ -154,7 +81,7 @@ class AttendanceLogController extends Controller
         ];
 
         // Manual pagination
-        $currentPage = (int) $request->query('page', 1);
+        $currentPage = max(1, (int) $request->query('page', 1));
         $total = $mergedLogs->count();
         $offset = ($currentPage - 1) * $perPage;
         $items = $mergedLogs->slice($offset, $perPage)->values();

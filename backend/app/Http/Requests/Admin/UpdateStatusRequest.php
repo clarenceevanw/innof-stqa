@@ -4,10 +4,10 @@ namespace App\Http\Requests\Admin;
 
 use App\Data\UpdateStatusDTO;
 use App\Enum\StatusRegistration;
-use Illuminate\Foundation\Http\FormRequest;
+use App\Http\Requests\ApiRequest;
 use Illuminate\Validation\Rule;
 
-class UpdateStatusRequest extends FormRequest
+class UpdateStatusRequest extends ApiRequest
 {
     /**
      * Determine if the user is authorized to make this request.

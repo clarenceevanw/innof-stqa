@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Contracts\AttendanceServiceInterface;
+use App\Contracts\EventRegistrationServiceInterface;
 use App\Data\EventFilterDTO;
 use App\Data\SaveDraftDTO;
 use App\Data\SubmitEventDTO;
@@ -9,10 +11,8 @@ use App\Data\UpdateStatusDTO;
 use App\Enum\AttendedStatus;
 use App\Enum\QuestionType;
 use App\Enum\StatusRegistration;
-use App\Enum\UserType;
 use App\Events\RegistrationStatusUpdated;
 use App\Events\RegistrationSubmitted;
-use App\Http\Resources\EventTicketResource;
 use App\Mail\RegistrationRejected;
 use App\Mail\RegistrationVerified;
 use App\Models\Evaluation;
@@ -22,11 +22,11 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\EventTicket;
 use App\Models\User;
-use App\Services\Attendance\AttendanceManagerFactory;
 use App\Services\Eligibility\EligibilityFactory;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -34,14 +34,12 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-class EventRegistrationService
+class EventRegistrationService implements EventRegistrationServiceInterface
 {
-    protected EventRegistration $registration;
-
-    public function __construct(EventRegistration $registration)
-    {
-        $this->registration = $registration;
-    }
+    public function __construct(
+        protected EventRegistration $registration,
+        protected AttendanceServiceInterface $attendanceService
+    ) {}
 
     public function findEvent(string $key): Event
     {
@@ -122,10 +120,10 @@ class EventRegistrationService
         }
 
         if ($filter->attendedStatus) {
-            $query->where('attended_status', $filter->attendedStatus)
-                ->orWhereHas('tickets', function($qt) use ($filter) {
-                    $qt->where('attended_status', $filter->attendedStatus);
-                });
+            $attendedStatus = $filter->attendedStatus;
+            $query->whereHas('tickets', function ($qt) use ($attendedStatus) {
+                $qt->where('attended_status', $attendedStatus);
+            });
         }
 
         if ($filter->search) {
@@ -158,6 +156,12 @@ class EventRegistrationService
         }
 
         $user = User::find($dto->userId);
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'user_id' => ['User tidak ditemukan.'],
+            ]);
+        }
+
         $event = $this->findEvent($dto->activityId);
         $eligibilityChecker = EligibilityFactory::make($event);
         if (!$eligibilityChecker->isEligible($event, $user)) {
@@ -166,8 +170,8 @@ class EventRegistrationService
             ]);
         }
 
-        $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED) 
-                        ? StatusRegistration::REJECTED 
+        $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED)
+                        ? StatusRegistration::REJECTED
                         : StatusRegistration::DRAFT;
 
         return $this->registration->updateOrCreate(
@@ -203,6 +207,12 @@ class EventRegistrationService
         }
 
         $user = User::find($dto->userId);
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'user_id' => ['User tidak ditemukan.'],
+            ]);
+        }
+
         $event = $this->findEvent($dto->eventId);
         $eligibilityChecker = EligibilityFactory::make($event);
         if (!$eligibilityChecker->isEligible($event, $user)) {
@@ -212,69 +222,45 @@ class EventRegistrationService
         }
 
         $draft = $registration ? ($registration->draft_data ?? []) : [];
-
-        // $user = $registration->user;
-
-        // $isInternal = $user->type === UserType::INTERNAL;
-
-        // $finalNrp   = $isInternal ? ($dto->nrp ?? $user->nrp) : null;
-        // $finalBatch = $isInternal ? ($dto->batch ?? $user->batch) : null;
-
-        // if ($isInternal) {
-        //     if (empty($finalNrp)) {
-        //         throw ValidationException::withMessages(['nrp' => ['NRP wajib diisi (tidak ditemukan di input maupun profil).']]);
-        //     }
-        //     if (empty($finalBatch)) {
-        //         throw ValidationException::withMessages(['batch' => ['Angkatan wajib diisi.']]);
-        //     }
-        // }
-
         $rollbackActions = [];
 
-        $processFile = function($newPath, $draftPath, $masterPath, $targetFolder) use (&$rollbackActions) {
-            
-            // FILE BARU (Upload)
+        $processFile = function ($newPath, $draftPath, $masterPath, $targetFolder) use (&$rollbackActions) {
             if ($newPath) {
-                // Hapus draft lama (Cleanup biasa)
                 if ($draftPath && Storage::disk('public')->exists($draftPath)) {
                     Storage::disk('public')->delete($draftPath);
                 }
 
-                // ROLLBACK PLAN: Kalau DB Error, hapus file baru ini biar gak nyampah
-                $rollbackActions[] = function() use ($newPath) {
+                $rollbackActions[] = function () use ($newPath) {
                     Storage::disk('public')->delete($newPath);
                     Log::info("Rollback: Menghapus file baru {$newPath}");
                 };
 
-                return $newPath; 
+                return $newPath;
             }
 
-            // FILE DRAFT (Move)
             if ($draftPath && Storage::disk('public')->exists($draftPath)) {
                 if (str_contains($draftPath, '/draft/')) {
                     $filename  = basename($draftPath);
                     $finalPath = "{$targetFolder}/{$filename}";
 
                     try {
-                         Storage::disk('public')->move($draftPath, $finalPath);
-                         
-                         
-                         $rollbackActions[] = function() use ($finalPath, $draftPath) {
+                        Storage::disk('public')->move($draftPath, $finalPath);
+
+                        $rollbackActions[] = function () use ($finalPath, $draftPath) {
                             if (Storage::disk('public')->exists($finalPath)) {
                                 Storage::disk('public')->move($finalPath, $draftPath);
                                 Log::info("Rollback: Mengembalikan file {$finalPath} ke {$draftPath}");
                             }
-                         };
+                        };
 
-                         return $finalPath;
+                        return $finalPath;
                     } catch (\Exception $e) {
-                        return $draftPath; 
+                        return $draftPath;
                     }
                 }
                 return $draftPath;
             }
 
-            // FILE MASTER
             if ($masterPath) {
                 return $masterPath;
             }
@@ -282,52 +268,63 @@ class EventRegistrationService
             return null;
         };
 
-        $event = $this->findEvent($dto->eventId);
         $isFree = $event->price == 0;
-
         $finalPayment = $processFile($dto->paymentProof, $draft['payment_proof'] ?? null, null, 'payments');
-        if (!$isFree && !$finalPayment) throw ValidationException::withMessages(['payment_proof' => ['Bukti pembayaran wajib diupload.']]);
+        if (!$isFree && !$finalPayment) {
+            throw ValidationException::withMessages(['payment_proof' => ['Bukti pembayaran wajib diupload.']]);
+        }
+
+        $guestNames = !empty($dto->guestNames)
+            ? array_values(array_filter(array_map('trim', $dto->guestNames), fn ($name) => $name !== ''))
+            : [$user->name];
+
+        if (empty($guestNames)) {
+            $guestNames = [$user->name];
+        }
 
         DB::beginTransaction();
         try {
-            $event = Event::where('id', $dto->eventId)->lockForUpdate()->first();
+            $lockedEvent = Event::where('id', $dto->eventId)->lockForUpdate()->firstOrFail();
 
-            // Cek batas tutup registrasi: gunakan close_registration_at jika diset
-            if ($event->close_registration_at && Carbon::now()->greaterThan($event->close_registration_at)) {
+            if ($lockedEvent->close_registration_at && Carbon::now()->greaterThan($lockedEvent->close_registration_at)) {
                 throw ValidationException::withMessages([
                     'status' => ['Mohon maaf, pendaftaran sudah ditutup.']
                 ]);
             }
 
+            $this->attendanceService->validateQuota(
+                $lockedEvent,
+                count($guestNames),
+                $user,
+                $registration?->id
+            );
+
             $dataToSave = [
-                'status'        => StatusRegistration::PENDING,
-                'payment_proof' => $finalPayment,
-                'draft_data'    => null, 
+                'status'           => StatusRegistration::PENDING,
+                'payment_proof'    => $finalPayment,
+                'draft_data'       => null,
+                'rejection_reason' => null,
             ];
 
             if ($registration) {
                 $registration->update($dataToSave);
+                $registration->tickets()->delete();
             } else {
                 $dataToSave['user_id'] = $dto->userId;
                 $dataToSave['event_id'] = $dto->eventId;
                 $registration = $this->registration->create($dataToSave);
             }
 
-            $user = User::find($dto->userId);
-            
-            $attendanceManager = AttendanceManagerFactory::makeForEvent($event);
-            $guestNames = $dto->guestNames ?? [$user->name];
-            
-            $attendanceManager->validateQuota($event, count($guestNames), $user);
-            $attendanceManager->generateTickets($registration, $guestNames);
+            $this->attendanceService->generateTickets($registration, $guestNames);
 
             DB::commit();
+
+            $registration->load(['user', 'event', 'tickets']);
 
             event(new RegistrationSubmitted($registration, 'event'));
 
             return $registration;
         } catch (\Exception $e) {
-            
             DB::rollBack();
 
             Log::error("Terjadi Error DB, Memulai File Rollback...");
@@ -337,13 +334,13 @@ class EventRegistrationService
 
             Log::error("Error Submit Final: " . $e->getMessage());
 
-            throw $e; 
+            throw $e;
         }
     }
 
-    public function updateStatus(UpdateStatusDTO $dto)
+    public function updateStatus(UpdateStatusDTO $dto): EventRegistration
     {
-        $registration = $this->registration->with('user')
+        $registration = $this->registration->with(['user', 'event', 'tickets'])
                             ->where('id', $dto->registrationId)
                             ->first();
 
@@ -373,98 +370,30 @@ class EventRegistrationService
 
         event(new RegistrationStatusUpdated($registration, 'event'));
 
-        return $registration;
+        return $registration->fresh(['user', 'event', 'tickets']);
     }
 
-    public function updateAttendance(string $id, string $attended)
+    public function updateAttendance(string $id, string $attended): EventRegistration
     {
-        $registration = $this->registration->with('user', 'event')->find($id);
-
-        if (!$registration) {
-            throw ValidationException::withMessages([
-                'id' => ['Pendaftaran tidak ditemukan.']
-            ]);
-        }
-
-        if ($registration->status !== StatusRegistration::VERIFIED) {
-            throw ValidationException::withMessages([
-                'status' => ['Hanya pendaftaran dengan status VERIFIED yang dapat diupdate kehadirannya.']
-            ]);
-        }
-
-        DB::beginTransaction();
-        try {
-            $status = AttendedStatus::from($attended);
-            $checkInAt = $registration->check_in_at;
-            $checkOutAt = $registration->check_out_at;
-
-            if ($status === AttendedStatus::CHECKED_IN && !$checkInAt) {
-                $checkInAt = now();
-            }
-            if ($status === AttendedStatus::CHECKED_OUT && !$checkOutAt) {
-                $checkOutAt = now();
-            }
-
-            $registration->update([
-                'attended_status' => $status,
-                'check_in_at'     => $checkInAt,
-                'check_out_at'    => $checkOutAt,
-            ]);
-            DB::commit();
-
-            return $registration;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
+        return $this->attendanceService->updateRegistrationAttendance($id, AttendedStatus::from($attended));
     }
 
-    public function updateTicketAttendance(string $ticketId, string $attended)
+    public function updateTicketAttendance(string $ticketId, string $attended): EventTicket
     {
-        $ticket = EventTicket::with('registration')->find($ticketId);
-
-        if (!$ticket) {
-            throw ValidationException::withMessages([
-                'id' => ['Tiket tidak ditemukan.']
-            ]);
-        }
-
-        if ($ticket->registration->status !== StatusRegistration::VERIFIED) {
-            throw ValidationException::withMessages([
-                'status' => ['Hanya tiket dari pendaftaran dengan status VERIFIED yang dapat diupdate kehadirannya.']
-            ]);
-        }
-
-        DB::beginTransaction();
-        try {
-            $status = AttendedStatus::from($attended);
-            $checkInAt = $ticket->check_in_at;
-            $checkOutAt = $ticket->check_out_at;
-
-            if ($status === AttendedStatus::CHECKED_IN && !$checkInAt) {
-                $checkInAt = now();
-            }
-            if ($status === AttendedStatus::CHECKED_OUT && !$checkOutAt) {
-                $checkOutAt = now();
-            }
-
-            $ticket->update([
-                'attended_status' => $status,
-                'check_in_at'     => $checkInAt,
-                'check_out_at'    => $checkOutAt,
-            ]);
-            DB::commit();
-
-            return $ticket;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
+        return $this->attendanceService->updateTicketAttendance($ticketId, AttendedStatus::from($attended));
     }
 
-    public function submitEvaluationAndCheckOut($user, string $eventId, array $answers)
+    public function getEvaluationQuestions(Event $event): Collection
     {
-        $registration = EventRegistration::with('event')
+        return $event->evaluationQuestions()
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->get();
+    }
+
+    public function submitEvaluationAndCheckOut(User $user, string $eventId, array $answers): array
+    {
+        $registration = EventRegistration::with(['event', 'tickets'])
             ->where('user_id', $user->id)
             ->where('event_id', $eventId)
             ->first();
@@ -481,21 +410,29 @@ class EventRegistrationService
             ]);
         }
 
-        if ($registration->attended_status === AttendedStatus::CHECKED_OUT) {
-            throw ValidationException::withMessages([
-                'attended_status' => ['SESSION TERMINATED: Anda sudah melakukan Check-Out dan pengisian evaluasi sebelumnya.']
-            ]);
-        }
-
-        if ($registration->attended_status !== AttendedStatus::CHECKED_IN) {
-            throw ValidationException::withMessages([
-                'attended_status' => ['PROTOCOL ERROR: Anda harus melakukan Check-In terlebih dahulu sebelum Check-Out.']
-            ]);
-        }
-
         if ($registration->evaluation()->exists()) {
             throw ValidationException::withMessages([
                 'evaluation' => ['SESSION TERMINATED: Evaluasi untuk sesi ini sudah pernah disubmit.']
+            ]);
+        }
+
+        $hasCheckedInTicket = $registration->tickets->contains(
+            fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_IN
+        );
+
+        if (!$hasCheckedInTicket) {
+            $hasCheckedOutTicket = $registration->tickets->contains(
+                fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_OUT
+            );
+
+            if ($hasCheckedOutTicket) {
+                throw ValidationException::withMessages([
+                    'attended_status' => ['SESSION TERMINATED: Anda sudah melakukan Check-Out dan pengisian evaluasi sebelumnya.']
+                ]);
+            }
+
+            throw ValidationException::withMessages([
+                'attended_status' => ['PROTOCOL ERROR: Anda harus melakukan Check-In terlebih dahulu sebelum Check-Out.']
             ]);
         }
 
@@ -504,7 +441,7 @@ class EventRegistrationService
 
         // Filter out header questions (headers have no user answers)
         foreach ($questions as $question) {
-            if ($question->type === 'header') {
+            if ($question->type === QuestionType::HEADER) {
                 continue;
             }
 
@@ -551,13 +488,12 @@ class EventRegistrationService
                 $question = $questions->get($questionId);
 
                 // Ignore header type payloads
-                if ($question && $question->type === 'header') {
+                if ($question && $question->type === QuestionType::HEADER) {
                     continue;
                 }
 
                 $value = $answer['value'] ?? null;
 
-                // If frontend didn't send anything for a non-required question, we can skip saving
                 if ($value === null || $value === '') {
                     continue;
                 }
@@ -569,10 +505,7 @@ class EventRegistrationService
                 ]);
             }
 
-            $registration->update([
-                'attended_status' => AttendedStatus::CHECKED_OUT,
-                'check_out_at'    => now(),
-            ]);
+            $this->attendanceService->checkOutRegistrationTickets($registration);
 
             DB::commit();
 
@@ -586,16 +519,15 @@ class EventRegistrationService
         }
     }
 
-    public function processCheckOutAndEvaluate($user, string $eventId, array $answers)
+    public function processCheckOutAndEvaluate(User $user, string $eventId, array $answers): array
     {
         return $this->submitEvaluationAndCheckOut($user, $eventId, $answers);
     }
 
-    public function getTickets() {
-        $tickets = EventTicket::with('registration.user')
-                            ->latest()
-                            ->get();
-        
-        return EventTicketResource::collection($tickets);
+    public function getTickets(): Collection
+    {
+        return EventTicket::with('registration.user')
+            ->latest()
+            ->get();
     }
 }

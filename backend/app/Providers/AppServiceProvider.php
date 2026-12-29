@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Contracts\AttendanceServiceInterface;
+use App\Contracts\EventRegistrationServiceInterface;
+use App\Services\AttendanceService;
+use App\Services\EventRegistrationService;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +15,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(AttendanceServiceInterface::class, AttendanceService::class);
+        $this->app->bind(EventRegistrationServiceInterface::class, EventRegistrationService::class);
     }
 
     /**

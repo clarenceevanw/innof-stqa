@@ -17,8 +17,7 @@ class EventResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isMultiTicket = $this->category === EventCategory::FASHION_SHOW || ($this->max_tickets_per_user ?? 1) > 1;
-        $ticketsCount = $isMultiTicket ? ($this->event_tickets_count ?? 0) : ($this->event_registrations_count ?? 0);
+        $ticketsCount = $this->event_tickets_count ?? $this->event_registrations_count ?? 0;
         $quotaLeft = ($this->quota !== null && $this->quota > 0) ? max(0, $this->quota - $ticketsCount) : null;
 
         $authUser = auth('sanctum')->user();
@@ -46,11 +45,11 @@ class EventResource extends JsonResource
                 'transfer_note_format' => $this->transfer_note_format,
             ] : null,
 
-            'start_time_human' => $this->start_time->translatedFormat('d F Y, H:i'),
+            'start_time_human' => $this->start_time?->translatedFormat('d F Y, H:i'),
             
-            'start_time_input' => $this->start_time->format('Y-m-d\TH:i'),
+            'start_time_input' => $this->start_time?->format('Y-m-d\TH:i'),
             
-            'start_time_iso'   => $this->start_time->toISOString(),
+            'start_time_iso'   => $this->start_time?->toISOString(),
 
             'close_registration_at'       => $this->close_registration_at?->toISOString(),
             'close_registration_at_input' => $this->close_registration_at?->format('Y-m-d\TH:i'),

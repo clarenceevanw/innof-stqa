@@ -14,23 +14,18 @@ return new class extends Migration
     {
         Schema::create('event_registrations', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->foreignUuid('user_id')->constrained('users')->onDelete('cascade');
-            $table->foreignUuid('event_id')->constrained('events')->onDelete('cascade');
-            $table->foreignUuid('verified_by')->nullable()->constrained('admins')->onDelete('set null');
+            $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignUuid('event_id')->constrained('events')->cascadeOnDelete();
+            $table->foreignUuid('verified_by')->nullable()->constrained('admins')->nullOnDelete();
 
             $table->json('draft_data')->nullable();
-
-            // $table->string('nrp')->nullable()->unique(); // Nullable buat External
-            // $table->string('major')->nullable();
-            
             $table->string('payment_proof')->nullable();
 
-            $table->enum('status', array_column(StatusRegistration::cases(), 'value'))->default(StatusRegistration::DRAFT->value);
+            $table->string('status', 50)->default(StatusRegistration::DRAFT->value);
             $table->text('rejection_reason')->nullable();
-            
-            $table->boolean('attended')->default(false);
 
             $table->unique(['user_id', 'event_id']);
+            $table->index(['event_id', 'status']);
             $table->timestamps();
         });
     }

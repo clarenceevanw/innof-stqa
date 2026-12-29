@@ -3,11 +3,9 @@
 namespace App\Http\Requests\User\Register;
 
 use App\Data\SubmitEventDTO;
-use App\Enum\UserType;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use App\Http\Requests\ApiRequest;
 
-class SubmitEventRequest extends FormRequest
+class SubmitEventRequest extends ApiRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -24,17 +22,10 @@ class SubmitEventRequest extends FormRequest
      */
     public function rules(): array
     {
-        $user = $this->user();
-
         return [
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
             'guest_names'   => ['nullable', 'array'],
-            'guest_names.*' => ['string', 'max:255'],
-
-            // 'nrp'           => ['nullable', 'string', 'max:20', 
-            //                     Rule::unique('users', 'nrp')->ignore($user->id)],
-            // 'batch'         => ['nullable', 'integer', 'min:2018', 'max:' . date('Y')],
-            // 'major'         => ['required', 'string'],
+            'guest_names.*' => ['required', 'string', 'max:255'],
         ];
     }
 

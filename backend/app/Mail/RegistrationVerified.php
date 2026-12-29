@@ -2,7 +2,7 @@
 
 namespace App\Mail;
 
-use App\Services\Attendance\AttendanceManagerFactory;
+use App\Contracts\AttendanceServiceInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
@@ -23,9 +23,11 @@ class RegistrationVerified extends Mailable
         $this->registration = $registration;
         
         if ($registration instanceof \App\Models\EventRegistration) {
+            $registration->loadMissing(['event', 'user', 'tickets']);
             $this->type = 'EVENT';
             $this->itemName = $registration->event->title;
-            $this->qrCodeUrl = "https://quickchart.io/qr?text=" . urlencode($registration->id) . "&size=300&margin=2";
+            $firstTicketCode = $registration->tickets->first()?->ticket_code ?? $registration->id;
+            $this->qrCodeUrl = "https://quickchart.io/qr?text=" . urlencode($firstTicketCode) . "&size=300&margin=2";
             
         } else {
             $this->type = 'COMPETITION';
@@ -43,8 +45,7 @@ class RegistrationVerified extends Mailable
                       ]);
 
         if ($this->type === 'EVENT') {
-            $manager = AttendanceManagerFactory::makeForEvent($this->registration->event);
-            $tickets = $manager->getTickets($this->registration);
+            $tickets = app(AttendanceServiceInterface::class)->getTickets($this->registration);
 
             $count = 1;
             foreach ($tickets as $ticket) {

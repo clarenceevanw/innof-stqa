@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\AttendanceServiceInterface;
 use App\Data\CompleteGuestDTO;
 use App\Data\CompleteRegisterDTO;
 use App\Data\ProfileDraftDTO;
@@ -10,7 +11,6 @@ use App\Enum\UserType;
 use App\Models\CompetitionRegistration;
 use App\Models\EventRegistration;
 use App\Models\User;
-use App\Services\Attendance\AttendanceManagerFactory;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -19,12 +19,10 @@ use Illuminate\Validation\ValidationException;
 
 class UserService
 {
-    protected User $user;
-
-    public function __construct(User $user)
-    {
-        $this->user = $user;
-    }
+    public function __construct(
+        protected User $user,
+        protected AttendanceServiceInterface $attendanceService
+    ) {}
 
     public function getUsers(int $page = 1, string $search = '', string $type = ''): LengthAwarePaginator
     {
@@ -224,7 +222,7 @@ class UserService
             ->get();
             
         $events = $events->map(function ($reg) {
-            $reg->ticket_list = AttendanceManagerFactory::makeForEvent($reg->event)->getTickets($reg);
+            $reg->ticket_list = $this->attendanceService->getTickets($reg);
             return $reg;
         });
         

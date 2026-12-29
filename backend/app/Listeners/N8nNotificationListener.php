@@ -59,41 +59,30 @@ class N8nNotificationListener
     public function handleCheckedIn(TicketCheckedIn $event): void
     {
         $url = env('N8N_WEBHOOK_URL_CHECK_IN');
-        $item = $event->ticket;
-        
-        $eventName = $item->registration?->event?->title ?? ($item->event?->title ?? 'Event');
-        
-        $isSingleTicket = empty($item->ticket_code); 
-        $attendedStatus = $isSingleTicket ? $item->attended_status?->value : ($item->registration?->attended_status?->value ?? 'PENDING');
-        $checkInAt = $isSingleTicket ? $item->check_in_at?->setTimezone('Asia/Jakarta')->toDateTimeString() : ($item->registration?->check_in_at?->setTimezone('Asia/Jakarta')->toDateTimeString() ?? now()->setTimezone('Asia/Jakarta')->toDateTimeString());
-        $userName = $isSingleTicket ? $item->user?->name : $item->registration?->user?->name ?? ($item->user?->name ?? 'Unknown');
+        $ticket = $event->ticket;
 
-        // Mapping Dinamis Berdasarkan Tipe Tiket
-        if ($isSingleTicket) {
-            $sheetData = [
-                'Ticket Code'     => (string) ($item->id ?? 'Unknown'),
-                'Name'            => $userName,
-                'Attended Status' => $attendedStatus,
-                'Check In At'     => $checkInAt,
-            ];
-            $ticketType = 'Single Ticket';
-        } else {
-            $sheetData = [
-                'Ticket Code'     => $item->ticket_code ?? 'Unknown',
-                'Category'        => $item->ticket_category?->value ?? TicketCategory::GUEST->value,
-                'Registration By' => $userName,
-                'Guest Name'      => $item->guest_name ?? 'Unknown',
-                'Attended Status' => $attendedStatus,
-                'Check In At'     => $checkInAt,
-            ];
-            $ticketType = 'Multi Ticket';
-        }
+        $ticket->loadMissing(['registration.event', 'registration.user']);
+
+        $eventName = $ticket->registration?->event?->title ?? 'Event';
+        $attendedStatus = $ticket->attended_status?->value ?? 'checked_in';
+        $checkInAt = $ticket->check_in_at?->setTimezone('Asia/Jakarta')->toDateTimeString()
+            ?? now()->setTimezone('Asia/Jakarta')->toDateTimeString();
+        $userName = $ticket->registration?->user?->name ?? 'Unknown';
+
+        $sheetData = [
+            'Ticket Code'     => $ticket->ticket_code ?? (string) $ticket->id,
+            'Category'        => $ticket->ticket_category?->value ?? TicketCategory::GUEST->value,
+            'Registration By' => $userName,
+            'Guest Name'      => $ticket->guest_name ?: $userName,
+            'Attended Status' => $attendedStatus,
+            'Check In At'     => $checkInAt,
+        ];
 
         $payload = [
             'event_type'  => 'checked_in',
             'event_name'  => $eventName,
-            'ticket_type' => $ticketType,
-            'data'        => $sheetData
+            'ticket_type' => 'Event Ticket',
+            'data'        => $sheetData,
         ];
 
         dispatch(new SendN8nWebhookJob($payload, $url));
