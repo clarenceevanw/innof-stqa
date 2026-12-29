@@ -41,4 +41,10 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'n8n' => [
+        'secret_key' => env('N8N_SECRET_KEY'),
+        'webhook_url_notification' => env('N8N_WEBHOOK_URL_NOTIFICATION'),
+        'webhook_url_check_in' => env('N8N_WEBHOOK_URL_CHECK_IN'),
+    ],
+
 ];

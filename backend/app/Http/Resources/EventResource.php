@@ -2,9 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enum\EventCategory;
-use App\Models\User;
-use App\Services\TicketRuleService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,10 +16,7 @@ class EventResource extends JsonResource
     {
         $ticketsCount = $this->event_tickets_count ?? $this->event_registrations_count ?? 0;
         $quotaLeft = ($this->quota !== null && $this->quota > 0) ? max(0, $this->quota - $ticketsCount) : null;
-
-        $authUser = auth('sanctum')->user();
-        $userForTickets = $authUser instanceof User ? $authUser : null;
-        $dynamicMaxTickets = TicketRuleService::calculateMaxTickets($this->resource, $userForTickets);
+        $dynamicMaxTickets = (int) ($this->dynamic_max_tickets_per_user ?? $this->max_tickets_per_user ?? 1);
 
         return [
             'id'          => $this->id,

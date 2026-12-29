@@ -11,13 +11,13 @@ class SendN8nWebhookJob implements ShouldQueue
 {
     use Queueable;
 
-    public $payload;
-    public $url;
+    public array $payload;
+    public ?string $url;
 
     /**
      * Create a new job instance.
      */
-    public function __construct(array $payload, string $url)
+    public function __construct(array $payload, ?string $url = null)
     {
         $this->payload = $payload;
         $this->url = $url;
@@ -28,15 +28,15 @@ class SendN8nWebhookJob implements ShouldQueue
      */
     public function handle(): void
     {
-        $secretKey = env('N8N_SECRET_KEY');
-        
-        if (!$this->url) {
-            Log::warning('N8N_WEBHOOK_URL is not set in .env');
+        $secretKey = config('services.n8n.secret_key');
+
+        if (empty($this->url)) {
+            Log::warning('services.n8n webhook URL is not configured');
             return;
         }
 
-        if (!$secretKey) {
-            Log::warning('N8N_SECRET_KEY is not set in .env');
+        if (empty($secretKey)) {
+            Log::warning('services.n8n.secret_key is not configured');
             return;
         }
 

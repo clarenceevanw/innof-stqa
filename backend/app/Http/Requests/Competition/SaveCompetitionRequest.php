@@ -16,7 +16,7 @@ class SaveCompetitionRequest extends ApiRequest
      */
     public function authorize(): bool
     {
-        return $this->user('admin')->can('manage_competitions');
+        return $this->user('admin')?->can('manage_competitions') ?? false;
     }
 
     /**
@@ -98,19 +98,20 @@ class SaveCompetitionRequest extends ApiRequest
     public function toDTO(): CompetitionDTO
     {
         $data = $this->validated();
+
         return new CompetitionDTO(
             name: $data['name'],
             participant_type: $data['participant_type'],
-            min_members: $data['min_members'],
-            max_members: $data['max_members'],
+            min_members: isset($data['min_members']) ? (int) $data['min_members'] : null,
+            max_members: isset($data['max_members']) ? (int) $data['max_members'] : null,
             wa_link_national: $data['wa_link_national'],
             wa_link_international: $data['wa_link_international'],
             registration_open_at: Carbon::parse($data['registration_open_at']),
             registration_close_at: Carbon::parse($data['registration_close_at']),
             submission_open_at: Carbon::parse($data['submission_open_at']),
             submission_close_at: Carbon::parse($data['submission_close_at']),
-            description: $data['description'],
-            is_active: $data['is_active'] ?? true
+            description: $data['description'] ?? null,
+            is_active: (bool) ($data['is_active'] ?? true)
         );
     }
 }

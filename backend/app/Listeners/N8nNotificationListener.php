@@ -21,7 +21,7 @@ class N8nNotificationListener
 
     public function handleRegistrationSubmitted(RegistrationSubmitted $event): void
     {
-        $url = env('N8N_WEBHOOK_URL_NOTIFICATION');
+        $url = config('services.n8n.webhook_url_notification');
         $payload = [
             'event_type' => 'new_registration',
             'data' => [
@@ -38,7 +38,7 @@ class N8nNotificationListener
 
     public function handleStatusUpdated(RegistrationStatusUpdated $event): void
     {
-        $url = env('N8N_WEBHOOK_URL_NOTIFICATION');
+        $url = config('services.n8n.webhook_url_notification');
         $statusStr = $event->registration->status;
         $icon = $statusStr === StatusRegistration::VERIFIED ? '✅' : ($statusStr === StatusRegistration::REJECTED ? '❌' : '⚠️');
         
@@ -58,7 +58,7 @@ class N8nNotificationListener
 
     public function handleCheckedIn(TicketCheckedIn $event): void
     {
-        $url = env('N8N_WEBHOOK_URL_CHECK_IN');
+        $url = config('services.n8n.webhook_url_check_in');
         $ticket = $event->ticket;
 
         $ticket->loadMissing(['registration.event', 'registration.user']);

@@ -3,9 +3,9 @@
 namespace App\Http\Requests\User;
 
 use App\Data\UploadSubmissionDTO;
-use Illuminate\Foundation\Http\FormRequest;
+use App\Http\Requests\ApiRequest;
 
-class SubmissionRequest extends FormRequest
+class SubmissionRequest extends ApiRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -23,7 +23,7 @@ class SubmissionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file_id' => ['required', 'string']
+            'file_id' => ['required', 'string', 'alpha_dash:ascii', 'max:100'],
         ];
     }
 
@@ -31,6 +31,7 @@ class SubmissionRequest extends FormRequest
     {
         return [
             'file_id.required' => 'File ID is required.',
+            'file_id.alpha_dash' => 'File ID format is invalid.',
         ];
     }
 

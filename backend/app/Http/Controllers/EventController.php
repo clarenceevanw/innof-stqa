@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Event\SaveEventRequest;
 use App\Http\Resources\EventResource;
+use App\Models\User;
 use App\Services\EventService;
 use App\Utils\HttpResponseCode;
 use Illuminate\Http\Request;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Crypt;
 
 class EventController extends Controller
 {
-    protected $eventService;
+    protected EventService $eventService;
 
     public function __construct(EventService $eventService)
     {
@@ -20,16 +21,21 @@ class EventController extends Controller
 
     public function index()
     {
-        $events = $this->eventService->getEvents();
-        return $this->success("List Event berhasil diambil", $events, HttpResponseCode::HTTP_OK);
+        $events = $this->eventService->getEvents($this->resolveAuthenticatedUser());
+
+        return $this->success(
+            "List Event berhasil diambil",
+            EventResource::collection($events),
+            HttpResponseCode::HTTP_OK
+        );
     }
 
     public function show(string $key)
     {
-        $event = $this->eventService->getEventByKey($key);
+        $event = $this->eventService->getEventByKey($key, $this->resolveAuthenticatedUser());
 
         return $this->success(
-            "Detail Event berhasil diambil", 
+            "Detail Event berhasil diambil",
             new EventResource($event),
             HttpResponseCode::HTTP_OK
         );
@@ -38,7 +44,7 @@ class EventController extends Controller
     public function store(SaveEventRequest $request)
     {
         $eventDTO = $request->toDTO();
-        $event = $this->eventService->createEvent($eventDTO);
+        $event = $this->eventService->createEvent($eventDTO, $this->resolveAuthenticatedUser());
 
         return $this->success(
             "Event berhasil dibuat",
@@ -49,9 +55,10 @@ class EventController extends Controller
 
     public function update(SaveEventRequest $request, string $key)
     {
-        $event = $this->eventService->getEventByKey($key);
+        $user = $this->resolveAuthenticatedUser();
+        $event = $this->eventService->getEventByKey($key, $user);
         $eventDTO = $request->toDTO();
-        $event = $this->eventService->updateEvent($event, $eventDTO);
+        $event = $this->eventService->updateEvent($event, $eventDTO, $user);
 
         return $this->success(
             "Event berhasil diperbarui",
@@ -77,12 +84,19 @@ class EventController extends Controller
         $validity = (int) $request->query('validity', 30); // default 30s
         $event = $this->eventService->getEventByKey($key);
         $payload = json_encode([
-            'type'     => 'event',
+            'type' => 'event',
             'event_id' => $event->id,
-            'exp'      => $validity === 0 ? 0 : now()->addSeconds($validity + 5)->timestamp,
+            'exp' => $validity === 0 ? 0 : now()->addSeconds($validity + 5)->timestamp,
         ]);
         $token = Crypt::encryptString($payload);
 
         return $this->success("QR Token Generated", ['token' => $token], HttpResponseCode::HTTP_OK);
+    }
+
+    private function resolveAuthenticatedUser(): ?User
+    {
+        $authUser = auth('sanctum')->user();
+
+        return $authUser instanceof User ? $authUser : null;
     }
 }

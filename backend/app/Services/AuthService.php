@@ -2,17 +2,15 @@
 
 namespace App\Services;
 
-use App\Data\RegisterDTO;
 use App\Enum\UserType;
 use App\Models\Admin;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Facades\Socialite;
 
-class AuthService 
+class AuthService
 {
     protected $admin;
     protected $user;
@@ -22,47 +20,6 @@ class AuthService
         $this->admin = $admin;
         $this->user = $user;
     }
-
-    // public function register(RegisterDTO $data) 
-    // {
-    //     $user = User::create([
-    //         'name'        => $data->name,
-    //         'email'       => $data->email,
-    //         'password'    => Hash::make($data->password),
-    //         'type'        => $data->type,
-    //         'institution' => $data->institution,
-    //         'phone'       => $data->phone,
-    //         'line_id'     => $data->line,
-    //     ]);
-
-    //     return [
-    //         'user'  => $user,
-    //     ];
-    // }
-
-    // public function login(string $email, string $password)
-    // {
-    //     $user = $this->user->where('email', $email)->first();
-    //     if (!$user)
-    //     {
-    //         throw ValidationException::withMessages([
-    //             'email' => ['Invalid Credentials']
-    //         ]);
-    //     }
-
-    //     if (!Hash::check($password, $user->password)) {
-    //         throw ValidationException::withMessages([
-    //             'password' => ['Invalid Credentials']
-    //         ]);
-    //     }
-
-    //     $token = $user->createToken('USER_TOKEN', ['*'], now()->addDay())->plainTextToken;
-
-    //     return [
-    //         'token' => $token,
-    //         'user' => $user
-    //     ];
-    // }
 
     public function googleLogin(string $googleToken)
     {

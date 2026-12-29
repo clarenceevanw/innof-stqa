@@ -15,7 +15,7 @@ class N8nMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $secretKey = config('app.n8n_secret_key', env('N8N_SECRET_KEY'));
+        $secretKey = config('services.n8n.secret_key');
         
         if (!$secretKey || $request->header('X-Secret-Key') !== $secretKey) {
             return response()->json([

@@ -99,15 +99,17 @@ class UpdateProfileRequest extends ApiRequest
 
     public function toDTO(string $userId): UpdateProfileDTO
     {
+        $batch = $this->validated('batch');
+
         return new UpdateProfileDTO(
             userId: $userId,
             name: $this->validated('name'),
             phone: $this->validated('phone'),
             institution: $this->validated('institution'),
             major: $this->validated('major'),
-            line: $this->validated('line') ?? null,
-            nrp: $this->validated('nrp') ?? null,
-            batch: (string) $this->validated('batch') ?? null,
+            line: $this->validated('line'),
+            nrp: $this->validated('nrp'),
+            batch: $batch !== null ? (string) $batch : null,
             ktmFile: $this->file('ktm_path'),
             idCardFile: $this->file('id_card_path')
         );

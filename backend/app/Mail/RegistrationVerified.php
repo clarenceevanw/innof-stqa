@@ -6,8 +6,8 @@ use App\Contracts\AttendanceServiceInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class RegistrationVerified extends Mailable
 {
@@ -21,14 +21,12 @@ class RegistrationVerified extends Mailable
     public function __construct($registration)
     {
         $this->registration = $registration;
-        
+
         if ($registration instanceof \App\Models\EventRegistration) {
             $registration->loadMissing(['event', 'user', 'tickets']);
             $this->type = 'EVENT';
             $this->itemName = $registration->event->title;
-            $firstTicketCode = $registration->tickets->first()?->ticket_code ?? $registration->id;
-            $this->qrCodeUrl = "https://quickchart.io/qr?text=" . urlencode($firstTicketCode) . "&size=300&margin=2";
-            
+            $this->qrCodeUrl = null;
         } else {
             $this->type = 'COMPETITION';
             $this->itemName = $registration->competition->name;
@@ -38,31 +36,36 @@ class RegistrationVerified extends Mailable
 
     public function build()
     {
-        $email = $this->subject("[ INNOFASHION 8 ] - PROTOCOL VERIFIED")
-                      ->view('mails.registration.verified', [
-                          // We pass the single QR data for backward compatibility in the view if needed
-                          'qrCodeData' => null 
-                      ]);
+        $email = $this->subject('[ INNOFASHION 8 ] - PROTOCOL VERIFIED')
+            ->view('mails.registration.verified', [
+                // Keep template compatibility while attaching generated QR passes per ticket
+                'qrCodeData' => null,
+            ]);
 
         if ($this->type === 'EVENT') {
             $tickets = app(AttendanceServiceInterface::class)->getTickets($this->registration);
 
+            $usePng = extension_loaded('imagick');
+            $format = $usePng ? 'png' : 'svg';
+            $extension = $usePng ? 'png' : 'svg';
+            $mime = $usePng ? 'image/png' : 'image/svg+xml';
+
             $count = 1;
             foreach ($tickets as $ticket) {
-                $url = "https://quickchart.io/qr?text=" . urlencode($ticket->ticketCode) . "&size=300&margin=2";
                 try {
-                    $response = Http::get($url);
-                    
-                    if ($response->successful()) {
-                        $qrCodeData = $response->body();
-                        $filename = $count++ . "_Access_Pass_" . str_replace(' ', '_', $ticket->guestName) . ".png";
-                        
-                        $email->attachData($qrCodeData, $filename, [
-                            'mime' => 'image/png',
-                        ]);
-                    }
-                } catch (\Exception $e) {
-                    Log::error("Gagal download QR Code untuk tiket {$ticket->ticketCode}: " . $e->getMessage());
+                    $qrCodeData = (string) QrCode::format($format)
+                        ->size(300)
+                        ->margin(2)
+                        ->generate($ticket->ticketCode);
+
+                    $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', $ticket->guestName) ?: 'Guest';
+                    $filename = $count++ . '_Access_Pass_' . $safeName . '.' . $extension;
+
+                    $email->attachData($qrCodeData, $filename, [
+                        'mime' => $mime,
+                    ]);
+                } catch (\Throwable $e) {
+                    Log::error("Gagal generate QR Code lokal untuk tiket {$ticket->ticketCode}: " . $e->getMessage());
                 }
             }
         }

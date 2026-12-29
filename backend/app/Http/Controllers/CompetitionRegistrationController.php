@@ -12,6 +12,7 @@ use App\Http\Requests\Admin\UpdateStatusRequest;
 use App\Http\Requests\User\Register\SaveCompetitionDraftRequest;
 use App\Http\Requests\User\Register\SaveDraftRequest;
 use App\Http\Requests\User\Register\SubmitCompetitionRequest;
+use App\Http\Requests\User\Register\UploadChunkRequest;
 use App\Http\Requests\User\SubmissionRequest;
 use App\Services\CompetitionRegistrationService;
 use Illuminate\Http\Request;
@@ -224,8 +225,8 @@ class CompetitionRegistrationController extends Controller
             ], 403);
         }
 
-        $fileId = $request->input('file_id');
-        
+        $fileId = basename((string) $request->validated('file_id'));
+
         $artworkTempPath = storage_path("app/public/temp/{$fileId}_artwork.pdf");
         $conceptTempPath = storage_path("app/public/temp/{$fileId}_concept.pdf");
 
@@ -272,48 +273,43 @@ class CompetitionRegistrationController extends Controller
         return $this->success("Karya dan Konsep berhasil dikumpulkan!");
     }
 
-    public function uploadChunk(Request $request, $key)
+    public function uploadChunk(UploadChunkRequest $request, $key)
     {
         $competition = $this->registrationService->findCompetition($key);
-        
+
         if ($competition->submission_close_at && now()->greaterThan($competition->submission_close_at)) {
             return response()->json([
                 'code' => 403,
                 'success' => false,
                 'message' => 'Masa pengumpulan karya telah berakhir (Close Submission).',
-                'errors' => ['status' => ['Masa pengumpulan karya telah berakhir.']]
+                'errors' => ['status' => ['Masa pengumpulan karya telah berakhir.']],
             ], 403);
         }
 
-        $request->validate([
-            'file' => 'required|file',
-            'file_id' => 'required|string',
-            'file_type' => 'required|string|in:artwork,concept',
-            'chunk_index' => 'required|integer',
-            'total_chunks' => 'required|integer',
-        ]);
-
-        $fileId = $request->input('file_id');
-        $fileType = $request->input('file_type');
-        $chunkIndex = $request->input('chunk_index');
-        $totalChunks = $request->input('total_chunks');
+        $validated = $request->validated();
+        $fileId = basename((string) $validated['file_id']);
+        $fileType = $validated['file_type'];
+        $chunkIndex = (int) $validated['chunk_index'];
+        $totalChunks = (int) $validated['total_chunks'];
         $file = $request->file('file');
 
         $chunkDir = "chunks/{$fileId}";
         $chunkFileName = "{$fileType}_{$chunkIndex}.part";
-        
+
         $file->storeAs($chunkDir, $chunkFileName, 'local');
 
-        if ($chunkIndex == $totalChunks - 1) {
+        if ($chunkIndex === $totalChunks - 1) {
             $mergedPath = storage_path("app/public/temp/{$fileId}_{$fileType}.pdf");
             $dir = dirname($mergedPath);
             if (!file_exists($dir)) {
                 @mkdir($dir, 0777, true);
             }
 
+            $partDir = null;
             $out = fopen($mergedPath, 'wb');
             for ($i = 0; $i < $totalChunks; $i++) {
-                $partPath = \Illuminate\Support\Facades\Storage::disk('local')->path("{$chunkDir}/{$fileType}_{$i}.part");
+                $partPath = Storage::disk('local')->path("{$chunkDir}/{$fileType}_{$i}.part");
+                $partDir ??= dirname($partPath);
                 if (file_exists($partPath)) {
                     $in = fopen($partPath, 'rb');
                     while ($buff = fread($in, 4096)) {
@@ -324,7 +320,9 @@ class CompetitionRegistrationController extends Controller
                 }
             }
             fclose($out);
-            @rmdir(dirname($partPath));
+            if ($partDir) {
+                @rmdir($partDir);
+            }
         }
 
         return $this->success("Chunk {$chunkIndex} uploaded");

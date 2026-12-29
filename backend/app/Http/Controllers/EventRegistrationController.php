@@ -12,6 +12,7 @@ use App\Http\Requests\Admin\UpdateStatusRequest;
 use App\Http\Requests\User\Register\SaveDraftRequest;
 use App\Http\Requests\User\Register\SubmitEvaluationRequest;
 use App\Http\Requests\User\Register\SubmitEventRequest;
+use App\Http\Resources\EvaluationQuestionResource;
 use App\Http\Resources\EventRegistrationResource;
 use App\Http\Resources\EventTicketResource;
 use App\Http\Resources\TicketResource;
@@ -168,7 +169,7 @@ class EventRegistrationController extends Controller
         $event = $this->registrationService->findEvent($key);
         $questions = $this->registrationService->getEvaluationQuestions($event);
 
-        return $this->success("Pertanyaan evaluasi berhasil diambil", $questions);
+        return $this->success("Pertanyaan evaluasi berhasil diambil", EvaluationQuestionResource::collection($questions));
     }
 
     public function submitEvaluation(SubmitEvaluationRequest $request, $key)

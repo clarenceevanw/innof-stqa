@@ -4,6 +4,8 @@ namespace App\Http\Requests\User\Register;
 
 use App\Data\SaveDraftDTO;
 use App\Http\Requests\ApiRequest;
+use App\Models\User;
+use Closure;
 
 class SaveCompetitionDraftRequest extends ApiRequest
 {
@@ -24,9 +26,31 @@ class SaveCompetitionDraftRequest extends ApiRequest
             
             // Validasi Anggota
             'draft_data.members'                   => ['nullable', 'array'],
-            'draft_data.members.*.name'       => ['nullable', 'string', 'max:255'],
+            'draft_data.members.*.name'            => ['nullable', 'string', 'max:255'],
             'draft_data.members.*.email'           => ['nullable', 'email'],
-            'draft_data.members.*.phone'  => ['nullable', 'string', 'max:20', 'unique:users,phone,' . $this->user()->id . ',id'],
+            'draft_data.members.*.phone'           => [
+                'nullable',
+                'string',
+                'max:20',
+                'distinct',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    $parts = explode('.', $attribute);
+                    $index = $parts[2] ?? null;
+                    $memberEmail = $index !== null ? $this->input("draft_data.members.{$index}.email") : null;
+
+                    $exists = User::where('phone', $value)
+                        ->when($memberEmail, fn ($q) => $q->where('email', '!=', $memberEmail))
+                        ->exists();
+
+                    if ($exists) {
+                        $fail('Member phone number is already registered.');
+                    }
+                },
+            ],
             
             // Validasi File KTP Anggota (hanya dicek kalau dia nge-upload file)
             'draft_data.members.*.id_card'         => [

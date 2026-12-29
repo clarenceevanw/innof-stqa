@@ -16,7 +16,7 @@ class SaveEventRequest extends ApiRequest
      */
     public function authorize(): bool
     {
-        return $this->user('admin')->can('manage_events');
+        return $this->user('admin')?->can('manage_events') ?? false;
     }
 
     /**
@@ -88,20 +88,21 @@ class SaveEventRequest extends ApiRequest
     public function toDTO(): EventDTO
     {
         $data = $this->validated();
+
         return new EventDTO(
             title: $data['title'],
             category: $data['category'],
-            description: $data['description'],
-            price: $data['price'],
-            quota: $data['quota'],
-            max_tickets_per_user: $data['max_tickets_per_user'] ?? 1,
+            price: (int) $data['price'],
+            quota: (int) $data['quota'],
+            start_time: Carbon::parse($data['start_time']),
+            description: $data['description'] ?? null,
+            max_tickets_per_user: (int) ($data['max_tickets_per_user'] ?? 1),
             venue: $data['venue'] ?? null,
             wa_link: $data['wa_link'] ?? null,
-            start_time: Carbon::parse($data['start_time']),
-            close_registration_at: isset($data['close_registration_at']) && $data['close_registration_at']
+            close_registration_at: !empty($data['close_registration_at'])
                 ? Carbon::parse($data['close_registration_at'])
                 : null,
-            is_active: $data['is_active'] ?? true,
+            is_active: (bool) ($data['is_active'] ?? true),
             bank_name: $data['bank_name'] ?? null,
             bank_account_name: $data['bank_account_name'] ?? null,
             bank_account_number: $data['bank_account_number'] ?? null,

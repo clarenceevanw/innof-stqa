@@ -6,23 +6,63 @@ use App\Enum\StatusRegistration;
 use App\Models\Event;
 use App\Models\EventTicketRule;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class TicketRuleService
 {
     /**
-     * Menghitung batas maksimum tiket untuk User pada Event tertentu
-     * berdasarkan aturan dinamis di database.
+     * Menghitung batas maksimum tiket untuk User pada satu Event.
      */
     public static function calculateMaxTickets(Event $event, ?User $user): int
     {
-        $defaultMax = $event->max_tickets_per_user ?? 1;
+        return self::calculateMaxTicketsMap(collect([$event]), $user)[$event->id]
+            ?? (int) ($event->max_tickets_per_user ?? 1);
+    }
 
-        if (!$user) {
-            return $defaultMax;
+    /**
+     * Precompute batas maksimum tiket untuk banyak Event sekaligus (menghindari N+1 query).
+     *
+     * @param  Collection<int, Event>  $events
+     * @return array<string, int>
+     */
+    public static function calculateMaxTicketsMap(Collection $events, ?User $user): array
+    {
+        $result = [];
+        foreach ($events as $event) {
+            $result[$event->id] = (int) ($event->max_tickets_per_user ?? 1);
         }
 
-        // 1. Lomba Individu / Pendaftar Utama (Cek dari tabel competition_registrations)
+        if ($events->isEmpty() || !$user) {
+            return $result;
+        }
+
+        $verifiedCompetitionSlugs = self::getVerifiedCompetitionSlugs($user);
+        if (empty($verifiedCompetitionSlugs)) {
+            return $result;
+        }
+
+        $ruleMaxByEvent = EventTicketRule::whereIn('event_id', $events->pluck('id'))
+            ->where('condition_type', 'competition')
+            ->whereIn('condition_value', $verifiedCompetitionSlugs)
+            ->selectRaw('event_id, MAX(max_tickets) as max_rule_tickets')
+            ->groupBy('event_id')
+            ->pluck('max_rule_tickets', 'event_id');
+
+        foreach ($events as $event) {
+            $defaultMax = (int) ($event->max_tickets_per_user ?? 1);
+            $ruleMax = (int) ($ruleMaxByEvent[$event->id] ?? 0);
+            $result[$event->id] = max($defaultMax, $ruleMax);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function getVerifiedCompetitionSlugs(User $user): array
+    {
         $asMainRegistrantSlugs = DB::table('competition_registrations')
             ->join('competitions', 'competition_registrations.competition_id', '=', 'competitions.id')
             ->where('competition_registrations.user_id', $user->id)
@@ -30,7 +70,6 @@ class TicketRuleService
             ->pluck('competitions.slug')
             ->toArray();
 
-        // 2. Lomba Kelompok / Anggota Tim (Cek dari tabel competition_members)
         $asMemberSlugs = DB::table('competition_members')
             ->join('competition_registrations', 'competition_members.registration_id', '=', 'competition_registrations.id')
             ->join('competitions', 'competition_registrations.competition_id', '=', 'competitions.id')
@@ -39,19 +78,6 @@ class TicketRuleService
             ->pluck('competitions.slug')
             ->toArray();
 
-        $verifiedCompetitionSlugs = array_unique(array_merge($asMainRegistrantSlugs, $asMemberSlugs));
-
-        if (empty($verifiedCompetitionSlugs)) {
-            return $defaultMax;
-        }
-
-        // Cari rule dengan angka tiket terbesar berdasarkan kompetisi yang diikuti
-        $ruleMax = EventTicketRule::where('event_id', $event->id)
-            ->where('condition_type', 'competition')
-            ->whereIn('condition_value', $verifiedCompetitionSlugs)
-            ->max('max_tickets');
-
-        // Kembalikan nilai yang paling menguntungkan bagi user (maksimal terbesar)
-        return max($defaultMax, $ruleMax ?? 0);
+        return array_values(array_unique(array_merge($asMainRegistrantSlugs, $asMemberSlugs)));
     }
 }
