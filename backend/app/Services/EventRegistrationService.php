@@ -26,6 +26,7 @@ use App\Services\Eligibility\EligibilityFactory;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -145,16 +146,6 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
     public function saveDraft(SaveDraftDTO $dto): EventRegistration
     {
-        $registration = $this->registration->where('user_id', $dto->userId)
-            ->where('event_id', $dto->activityId)
-            ->first();
-
-        if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED])) {
-            throw ValidationException::withMessages([
-                'status' => ['Data sudah disubmit (Final). Anda tidak bisa mengubah data lagi.']
-            ]);
-        }
-
         $user = User::find($dto->userId);
         if (!$user) {
             throw ValidationException::withMessages([
@@ -166,24 +157,48 @@ class EventRegistrationService implements EventRegistrationServiceInterface
         $eligibilityChecker = EligibilityFactory::make($event);
         if (!$eligibilityChecker->isEligible($event, $user)) {
             throw ValidationException::withMessages([
-                'status' => [$eligibilityChecker->getErrorMessage()]
+                'status' => [$eligibilityChecker->getErrorMessage()],
             ]);
         }
 
-        $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED)
-                        ? StatusRegistration::REJECTED
-                        : StatusRegistration::DRAFT;
+        try {
+            return DB::transaction(function () use ($dto) {
+                $registration = $this->registration
+                    ->where('user_id', $dto->userId)
+                    ->where('event_id', $dto->activityId)
+                    ->lockForUpdate()
+                    ->first();
 
-        return $this->registration->updateOrCreate(
-            [
-                'user_id' => $dto->userId,
-                'event_id' => $dto->activityId,
-            ],
-            [
-                'draft_data' => $dto->draftData,
-                'status' => $statusToSave,
-            ]
-        );
+                $this->assertEditableStatus(
+                    $registration,
+                    'Data sudah disubmit (Final). Anda tidak bisa mengubah data lagi.'
+                );
+
+                $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED)
+                    ? StatusRegistration::REJECTED
+                    : StatusRegistration::DRAFT;
+
+                if ($registration) {
+                    $registration->update([
+                        'draft_data' => $dto->draftData,
+                        'status' => $statusToSave,
+                    ]);
+
+                    return $registration;
+                }
+
+                return $this->registration->create([
+                    'user_id' => $dto->userId,
+                    'event_id' => $dto->activityId,
+                    'draft_data' => $dto->draftData,
+                    'status' => $statusToSave,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages([
+                'status' => ['Data pendaftaran sedang diproses. Silakan muat ulang halaman.'],
+            ]);
+        }
     }
 
     public function getDraft(string $userId, string $eventId): ?EventRegistration
@@ -195,83 +210,36 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
     public function submitFinal(SubmitEventDTO $dto): EventRegistration
     {
-        $registration = $this->registration->with('user')
-            ->where('user_id', $dto->userId)
-            ->where('event_id', $dto->eventId)
-            ->first();
-
-        if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED])) {
-            throw ValidationException::withMessages([
-                'status' => ['Anda sudah terdaftar di event ini. Pendaftaran sedang diproses atau sudah diverifikasi.']
-            ]);
-        }
-
-        $user = User::find($dto->userId);
-        if (!$user) {
-            throw ValidationException::withMessages([
-                'user_id' => ['User tidak ditemukan.'],
-            ]);
-        }
-
-        $event = $this->findEvent($dto->eventId);
-        $eligibilityChecker = EligibilityFactory::make($event);
-        if (!$eligibilityChecker->isEligible($event, $user)) {
-            throw ValidationException::withMessages([
-                'status' => [$eligibilityChecker->getErrorMessage()]
-            ]);
-        }
-
-        $draft = $registration ? ($registration->draft_data ?? []) : [];
         $rollbackActions = [];
 
-        $processFile = function ($newPath, $draftPath, $masterPath, $targetFolder) use (&$rollbackActions) {
-            if ($newPath) {
-                if ($draftPath && Storage::disk('public')->exists($draftPath)) {
-                    Storage::disk('public')->delete($draftPath);
+        if ($dto->paymentProof) {
+            $uploadedPath = $dto->paymentProof;
+            $rollbackActions[] = function () use ($uploadedPath) {
+                if (Storage::disk('public')->exists($uploadedPath)) {
+                    Storage::disk('public')->delete($uploadedPath);
+                    Log::info("Rollback: Menghapus file baru {$uploadedPath}");
                 }
+            };
+        }
 
-                $rollbackActions[] = function () use ($newPath) {
-                    Storage::disk('public')->delete($newPath);
-                    Log::info("Rollback: Menghapus file baru {$newPath}");
-                };
-
-                return $newPath;
+        try {
+            $user = User::find($dto->userId);
+            if (!$user) {
+                throw ValidationException::withMessages([
+                    'user_id' => ['User tidak ditemukan.'],
+                ]);
             }
 
-            if ($draftPath && Storage::disk('public')->exists($draftPath)) {
-                if (str_contains($draftPath, '/draft/')) {
-                    $filename  = basename($draftPath);
-                    $finalPath = "{$targetFolder}/{$filename}";
-
-                    try {
-                        Storage::disk('public')->move($draftPath, $finalPath);
-
-                        $rollbackActions[] = function () use ($finalPath, $draftPath) {
-                            if (Storage::disk('public')->exists($finalPath)) {
-                                Storage::disk('public')->move($finalPath, $draftPath);
-                                Log::info("Rollback: Mengembalikan file {$finalPath} ke {$draftPath}");
-                            }
-                        };
-
-                        return $finalPath;
-                    } catch (\Exception $e) {
-                        return $draftPath;
-                    }
-                }
-                return $draftPath;
+            $event = $this->findEvent($dto->eventId);
+            $eligibilityChecker = EligibilityFactory::make($event);
+            if (!$eligibilityChecker->isEligible($event, $user)) {
+                throw ValidationException::withMessages([
+                    'status' => [$eligibilityChecker->getErrorMessage()],
+                ]);
             }
-
-            if ($masterPath) {
-                return $masterPath;
-            }
-
-            return null;
-        };
-
-        $isFree = $event->price == 0;
-        $finalPayment = $processFile($dto->paymentProof, $draft['payment_proof'] ?? null, null, 'payments');
-        if (!$isFree && !$finalPayment) {
-            throw ValidationException::withMessages(['payment_proof' => ['Bukti pembayaran wajib diupload.']]);
+        } catch (\Throwable $e) {
+            $this->rollbackFiles($rollbackActions);
+            throw $e;
         }
 
         $guestNames = !empty($dto->guestNames)
@@ -282,13 +250,27 @@ class EventRegistrationService implements EventRegistrationServiceInterface
             $guestNames = [$user->name];
         }
 
+        $replacedDraftPath = null;
+
         DB::beginTransaction();
         try {
+            // Lock event first, then user's registration row in consistent order to serialize quota & prevent double-submit
             $lockedEvent = Event::where('id', $dto->eventId)->lockForUpdate()->firstOrFail();
+
+            $registration = $this->registration
+                ->where('user_id', $dto->userId)
+                ->where('event_id', $dto->eventId)
+                ->lockForUpdate()
+                ->first();
+
+            $this->assertEditableStatus(
+                $registration,
+                'Anda sudah terdaftar di event ini. Pendaftaran sedang diproses atau sudah diverifikasi.'
+            );
 
             if ($lockedEvent->close_registration_at && Carbon::now()->greaterThan($lockedEvent->close_registration_at)) {
                 throw ValidationException::withMessages([
-                    'status' => ['Mohon maaf, pendaftaran sudah ditutup.']
+                    'status' => ['Mohon maaf, pendaftaran sudah ditutup.'],
                 ]);
             }
 
@@ -297,6 +279,22 @@ class EventRegistrationService implements EventRegistrationServiceInterface
                 count($guestNames),
                 $user,
                 $registration?->id
+            );
+
+            $draft = $registration ? ($registration->draft_data ?? []) : [];
+            $draftPaymentPath = $draft['payment_proof'] ?? null;
+            $hasExistingDraftPayment = $draftPaymentPath && Storage::disk('public')->exists($draftPaymentPath);
+
+            if ($lockedEvent->price > 0 && !$dto->paymentProof && !$hasExistingDraftPayment) {
+                throw ValidationException::withMessages([
+                    'payment_proof' => ['Bukti pembayaran wajib diupload.'],
+                ]);
+            }
+
+            [$finalPayment, $replacedDraftPath] = $this->finalizePaymentProof(
+                $dto->paymentProof,
+                $draftPaymentPath,
+                $rollbackActions
             );
 
             $dataToSave = [
@@ -318,45 +316,57 @@ class EventRegistrationService implements EventRegistrationServiceInterface
             $this->attendanceService->generateTickets($registration, $guestNames);
 
             DB::commit();
-
-            $registration->load(['user', 'event', 'tickets']);
-
-            event(new RegistrationSubmitted($registration, 'event'));
-
-            return $registration;
-        } catch (\Exception $e) {
+        } catch (UniqueConstraintViolationException $e) {
             DB::rollBack();
+            $this->rollbackFiles($rollbackActions);
 
-            Log::error("Terjadi Error DB, Memulai File Rollback...");
-            foreach ($rollbackActions as $rollback) {
-                $rollback();
-            }
+            throw ValidationException::withMessages([
+                'status' => ['Anda sudah terdaftar di event ini. Pendaftaran sedang diproses atau sudah diverifikasi.'],
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $this->rollbackFiles($rollbackActions);
 
-            Log::error("Error Submit Final: " . $e->getMessage());
+            Log::error('Error Submit Final: ' . $e->getMessage());
 
             throw $e;
         }
+
+        if ($replacedDraftPath && Storage::disk('public')->exists($replacedDraftPath)) {
+            Storage::disk('public')->delete($replacedDraftPath);
+        }
+
+        $registration->load(['user', 'event', 'tickets']);
+
+        event(new RegistrationSubmitted($registration, 'event'));
+
+        return $registration;
     }
 
     public function updateStatus(UpdateStatusDTO $dto): EventRegistration
     {
-        $registration = $this->registration->with(['user', 'event', 'tickets'])
-                            ->where('id', $dto->registrationId)
-                            ->first();
+        $registration = DB::transaction(function () use ($dto) {
+            $registration = $this->registration->with(['user', 'event', 'tickets'])
+                ->where('id', $dto->registrationId)
+                ->lockForUpdate()
+                ->first();
 
-        if (!$registration) {
-            throw ValidationException::withMessages(['id' => ['Pendaftaran tidak ditemukan.']]);
-        }
+            if (!$registration) {
+                throw ValidationException::withMessages(['id' => ['Pendaftaran tidak ditemukan.']]);
+            }
 
-        if ($registration->status === StatusRegistration::VERIFIED) {
-            throw ValidationException::withMessages(['status' => ['Pendaftaran sudah terverifikasi sebelumnya.']]);
-        }
+            if ($registration->status === StatusRegistration::VERIFIED) {
+                throw ValidationException::withMessages(['status' => ['Pendaftaran sudah terverifikasi sebelumnya.']]);
+            }
 
-        $registration->update([
-            'verified_by' => $dto->verifiedBy,
-            'status' => StatusRegistration::from($dto->status),
-            'rejection_reason' => $dto->status === StatusRegistration::REJECTED->value ? $dto->rejection_reason : null,
-        ]);
+            $registration->update([
+                'verified_by' => $dto->verifiedBy,
+                'status' => StatusRegistration::from($dto->status),
+                'rejection_reason' => $dto->status === StatusRegistration::REJECTED->value ? $dto->rejection_reason : null,
+            ]);
+
+            return $registration->fresh(['user', 'event', 'tickets']);
+        });
 
         try {
             if ($dto->status === StatusRegistration::VERIFIED->value) {
@@ -365,12 +375,74 @@ class EventRegistrationService implements EventRegistrationServiceInterface
                 Mail::to($registration->user->email)->queue(new RegistrationRejected($registration, $dto->rejection_reason));
             }
         } catch (\Exception $e) {
-            Log::error("Gagal mengirim email status pendaftaran event: " . $e->getMessage());
+            Log::error('Gagal mengirim email status pendaftaran event: ' . $e->getMessage());
         }
 
         event(new RegistrationStatusUpdated($registration, 'event'));
 
-        return $registration->fresh(['user', 'event', 'tickets']);
+        return $registration;
+    }
+
+    private function assertEditableStatus(?EventRegistration $registration, string $message): void
+    {
+        if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED], true)) {
+            throw ValidationException::withMessages([
+                'status' => [$message],
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, \Closure>  $rollbackActions
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function finalizePaymentProof(?string $newPath, ?string $draftPath, array &$rollbackActions): array
+    {
+        if ($newPath) {
+            $replacedDraft = ($draftPath && $draftPath !== $newPath) ? $draftPath : null;
+            return [$newPath, $replacedDraft];
+        }
+
+        if ($draftPath && Storage::disk('public')->exists($draftPath)) {
+            if (str_contains($draftPath, '/draft/')) {
+                $filename = basename($draftPath);
+                $finalPath = "payments/{$filename}";
+
+                try {
+                    Storage::disk('public')->move($draftPath, $finalPath);
+
+                    $rollbackActions[] = function () use ($finalPath, $draftPath) {
+                        if (Storage::disk('public')->exists($finalPath)) {
+                            Storage::disk('public')->move($finalPath, $draftPath);
+                            Log::info("Rollback: Mengembalikan file {$finalPath} ke {$draftPath}");
+                        }
+                    };
+
+                    return [$finalPath, null];
+                } catch (\Exception $e) {
+                    return [$draftPath, null];
+                }
+            }
+
+            return [$draftPath, null];
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * @param  array<int, \Closure>  $rollbackActions
+     */
+    private function rollbackFiles(array $rollbackActions): void
+    {
+        if (empty($rollbackActions)) {
+            return;
+        }
+
+        Log::error('Terjadi Error DB/Validasi, Memulai File Rollback...');
+        foreach ($rollbackActions as $rollback) {
+            $rollback();
+        }
     }
 
     public function updateAttendance(string $id, string $attended): EventRegistration
