@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { competitionService } from '@/services/competition-service';
+import { competitionClientService } from '@/services/client/competition.client';
 import toast from 'react-hot-toast';
 import Swal from 'sweetalert2';
 import imageCompression from 'browser-image-compression';
@@ -22,14 +22,14 @@ export default function CompetitionRegisterPage() {
 
   const { data: competition, isLoading } = useQuery({
     queryKey: ['competition', key],
-    queryFn: () => competitionService.getCompetition(key),
+    queryFn: () => competitionClientService.getCompetition(key),
     enabled: !!key, 
   });
 
   const { data: regStatus, isLoading: isStatusLoading } = useQuery({
     queryKey: ['competition-status', key], 
     queryFn: async () => {
-      try { return await competitionService.checkStatusRegistrations(key); } 
+      try { return await competitionClientService.checkStatusRegistrations(key); } 
       catch (error: any) { return null; }
     },
     enabled: !!key, retry: false, staleTime: 0, gcTime: 0     
@@ -112,7 +112,7 @@ export default function CompetitionRegisterPage() {
               if (m.id_card instanceof File) formData.append(`draft_data[members][${idx}][id_card]`, m.id_card);
            });
 
-           try { await competitionService.saveDraft(key, formData); } 
+           try { await competitionClientService.saveDraft(key, formData); } 
            catch(e) {}
        }
     }, 3000); 
@@ -246,7 +246,7 @@ export default function CompetitionRegisterPage() {
       });
 
       // 4. Hit API Service yg udah dibersihin
-      await competitionService.submitFinal(key, finalFormData);
+      await competitionClientService.submitFinal(key, finalFormData);
 
       toast.success('Registration protocol submitted successfully!', { style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` } });
       queryClient.invalidateQueries({ queryKey: ['competition', key] });

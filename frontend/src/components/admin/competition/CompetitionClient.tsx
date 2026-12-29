@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Competition, CompetitionPayload } from '@/types/competition';
-import { competitionService } from '@/services/competition-service';
+import { competitionClientService } from '@/services/client/competition.client';
 import { ApiValidationErrors } from '@/types/api';
 import CompetitionCard from './CompetitionCard';
 import CompetitionModal from './CompetitionModal';
@@ -100,7 +100,7 @@ export default function CompetitionClient({ initialCompetitions }: CompetitionCl
       if (result.isConfirmed) {
         try {
           adminLoading('MENGHAPUS...');
-          await competitionService.deleteEvent(id);
+          await competitionClientService.deleteCompetition(id);
           setCompetitions(competitions.filter((comp) => comp.id !== id));
           adminSuccess({ title: "TERHAPUS!", text: "Kompetisi berhasil dilenyapkan dari database." });
         } catch (error: any) {
@@ -115,10 +115,10 @@ export default function CompetitionClient({ initialCompetitions }: CompetitionCl
     setErrors(null);
     try {
       if (isEditing) {
-        const result = await competitionService.updateCompetition(editingId, formData);
+        const result = await competitionClientService.updateCompetition(editingId, formData);
         setCompetitions(competitions.map((comp) => (comp.id === editingId ? result.data : comp)));
       } else {
-        const result = await competitionService.storeCompetition(formData);
+        const result = await competitionClientService.storeCompetition(formData);
         setCompetitions([...competitions, result.data]);
       }
       setIsSidebarOpen(false);

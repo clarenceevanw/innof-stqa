@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AttendanceLogItem, AttendanceLogResponse } from "@/services/attendance-service";
+import { AttendanceLogItem, AttendanceLogResponse } from "@/types/attendance";
 import { UniversalTable, Column } from "@/components/admin/UniversalTable";
 import { UniversalPagination } from "@/components/admin/UniversalPagination";
 import Link from "next/link";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 
 interface AttendanceLogClientProps {
   initialData: AttendanceLogResponse;
@@ -60,7 +60,7 @@ export default function AttendanceLogClient({ initialData }: AttendanceLogClient
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const evts = await eventService.getEvents();
+        const evts = await eventClientService.getEvents();
         setEvents(evts.map(e => ({ id: String(e.id), title: e.title })));
       } catch (err) {
         console.error("Failed to fetch events", err);

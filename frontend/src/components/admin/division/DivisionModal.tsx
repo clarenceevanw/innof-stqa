@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Division } from "@/types/division";
-import { divisionService } from "@/services/division-service";
+import { divisionClientService } from "@/services/client/division.client";
 import { adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import Swal from "sweetalert2";
 
@@ -34,9 +34,9 @@ export default function DivisionModal({ division, onClose }: Props) {
 
       let response;
       if (division) {
-        response = await divisionService.updateDivision(division.id, formData);
+        response = await divisionClientService.updateDivision(division.id, formData);
       } else {
-        response = await divisionService.createDivision(formData);
+        response = await divisionClientService.createDivision(formData);
       }
 
       if (response.success) {

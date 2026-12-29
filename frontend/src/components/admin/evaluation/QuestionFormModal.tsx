@@ -2,11 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import {
-  evaluationQuestionService,
-  EvaluationQuestion,
-  EvaluationQuestionPayload,
-} from '@/services/evaluation-question-service';
+import { evaluationQuestionClientService } from '@/services/client/evaluation-question.client';
+import { EvaluationQuestion, EvaluationQuestionPayload } from '@/types/evaluation';
 import { adminSuccess, adminError } from '@/lib/admin-swal';
 
 interface QuestionFormModalProps {
@@ -66,7 +63,7 @@ export default function QuestionFormModal({
 
   const createMutation = useMutation({
     mutationFn: (payload: EvaluationQuestionPayload) =>
-      evaluationQuestionService.createQuestion(eventId, payload),
+      evaluationQuestionClientService.createQuestion(eventId, payload),
     onSuccess: (result) => {
       adminSuccess({ title: 'Question Created', text: result.message });
       onClose(true);
@@ -82,7 +79,7 @@ export default function QuestionFormModal({
 
   const updateMutation = useMutation({
     mutationFn: (payload: EvaluationQuestionPayload) =>
-      evaluationQuestionService.updateQuestion(eventId, question!.id, payload),
+      evaluationQuestionClientService.updateQuestion(eventId, question!.id, payload),
     onSuccess: (result) => {
       adminSuccess({ title: 'Question Updated', text: result.message });
       onClose(true);

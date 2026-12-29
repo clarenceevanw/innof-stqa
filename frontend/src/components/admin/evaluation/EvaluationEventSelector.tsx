@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 
 interface EvaluationEventSelectorProps {
   mode: "builder" | "responses";
@@ -14,7 +14,7 @@ export default function EvaluationEventSelector({ mode }: EvaluationEventSelecto
 
   const { data: events = [], isLoading, error } = useQuery({
     queryKey: ["evaluation-event-selector-events"],
-    queryFn: () => eventService.getEvents(),
+    queryFn: () => eventClientService.getEvents(),
   });
 
   const filteredEvents = useMemo(() => {

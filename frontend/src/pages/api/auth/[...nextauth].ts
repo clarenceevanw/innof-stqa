@@ -1,7 +1,7 @@
 import NextAuth, { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { authService } from './../../../services/auth-service'; 
+import { authServerService } from "@/services/server/auth.server";
 import { UserTypes } from "@/types/user";
 
 export const authOptions: NextAuthOptions = {
@@ -83,7 +83,7 @@ export const authOptions: NextAuthOptions = {
       // 3. PROSES LOGIN ADMIN
       if (account?.provider === "google-admin" && account.access_token) {
         try {
-            const data = await authService.loginGoogleAdmin(account.access_token);
+            const data = await authServerService.loginGoogleAdmin(account.access_token);
             token.accessToken = data.token;
             token.role = data.role;
             token.division = data.division;
@@ -98,7 +98,7 @@ export const authOptions: NextAuthOptions = {
       // 4. PROSES LOGIN USER BIASA
       else if (account?.provider === "google-user" && account.access_token) {
         try {
-            const data = await authService.loginGoogleUser(account.access_token);
+            const data = await authServerService.loginGoogleUser(account.access_token);
             token.accessToken = data.token;
             token.role = data.role;
             token.division = data.division;

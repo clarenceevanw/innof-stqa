@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { competitionService } from "@/services/competition-service";
+import { competitionClientService } from "@/services/client/competition.client";
 import Swal from "sweetalert2";
 import palette from "@/config/palette";
 import Navbar from "../opening/navbar";
@@ -14,7 +14,7 @@ export default function CompetitionCatalogPage() {
 
   const { data: competitions, isLoading } = useQuery({
     queryKey: ["competitions"],
-    queryFn: competitionService.getCompetitions,
+    queryFn: competitionClientService.getCompetitions,
   });
 
   const handleRegisterClick = (comp: any) => {

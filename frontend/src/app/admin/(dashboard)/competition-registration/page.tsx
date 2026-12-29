@@ -1,5 +1,5 @@
 import RegistrationClient from "@/components/admin/competition-registration/RegistrationClient";
-import { registrationService } from "@/services/registration-service";
+import { registrationServerService } from "@/services/server/registration.server";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string; search?: string; status?: string; competition_name?: string; category?: string; user_type?: string }> }) {
   const params = await searchParams;
@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const category = params.category || "";
   const user_type = params.user_type || "";
   
-  const response = await registrationService.getCompetitionsRegistrations({
+  const response = await registrationServerService.getCompetitionsRegistrations({
     page, search, status, competition_name, category, user_type
   });
 

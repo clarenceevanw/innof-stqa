@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Admin, Role } from "@/types/admin";
 import { Division } from "@/types/division";
 import { PaginatedResponse } from "@/types";
-import { adminService } from "@/services/admin-service";
+import { adminClientService } from "@/services/client/admin.client";
 import { adminConfirm, adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import { UniversalTable } from "../UniversalTable";
 import { UniversalPagination } from "../UniversalPagination";
@@ -54,7 +54,7 @@ export default function AdminManagementClient({ data, divisions, roles }: Props)
     if (result.isConfirmed) {
       try {
         adminLoading("DELETING ADMIN...");
-        const response = await adminService.deleteAdmin(admin.id);
+        const response = await adminClientService.deleteAdmin(admin.id);
         
         if (response.success) {
           await adminSuccess({

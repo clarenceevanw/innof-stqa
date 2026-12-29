@@ -17,6 +17,22 @@ export interface UserProfile {
   institution?: string;
 }
 
+export interface DraftMemberData {
+  name?: string;
+  email?: string;
+  phone?: string;
+  id_card?: string | null;
+}
+
+export interface RegistrationDraftData {
+  region?: RegionType;
+  group_name?: string | null;
+  category?: CompetitionCategory | null;
+  members?: DraftMemberData[];
+  payment_proof?: string | null;
+  [key: string]: unknown;
+}
+
 export interface StatusResponse {
   registration_id?: string;
   status: RegistrationStatus;
@@ -28,7 +44,7 @@ export interface StatusResponse {
   group_name?: string | null; // only for competition
   category?: CompetitionCategory | null;
   members?: CompetitionMember[];
-  draft_data: Record<string, any> | null;
+  draft_data: RegistrationDraftData | null;
   user_profile: UserProfile;
   rejection_reason?: string;
 }
@@ -38,7 +54,7 @@ export interface CompetitionRegistration {
   user_id: string;
   competition_id: string;
   verified_by: string | null;
-  draft_data: any | null;
+  draft_data: RegistrationDraftData | null;
   group_name: string | null;
   region: RegionType | null;
   category: CompetitionCategory | null;
@@ -54,9 +70,12 @@ export interface EventRegistration {
   verified_by: string;
   event_id: string;
   status: RegistrationStatus;
-  draft_data?: Record<string, any>;
+  draft_data?: RegistrationDraftData;
   payment_proof?: string;
   rejection_reason?: string;
+  attended_status?: string;
+  check_in_at?: string | null;
+  check_out_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -66,6 +85,7 @@ export interface EventTicket {
   event_registration_id: string;
   ticket_code: string;
   guest_name: string;
+  ticket_category?: string;
   attended_status: string;
   check_in_at: string | null;
   check_out_at: string | null;
@@ -80,6 +100,7 @@ export interface CompetitionSubmission {
 
 export interface EventRegistrationWithEvent extends EventRegistration {
   event: Event;
+  tickets?: EventTicket[];
 }
 
 export interface CompetitionRegistrationWithCompetition extends CompetitionRegistration {

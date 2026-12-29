@@ -2,7 +2,7 @@ import { UserWithRegistrations } from '@/types/user';
 import { useState, useEffect } from 'react';
 import { adminConfirm, adminSuccess, adminError } from '@/lib/admin-swal';
 import { signIn } from 'next-auth/react';
-import { authService } from '@/services/auth-service';
+import { authClientService } from '@/services/client/auth.client';
 
 interface UserModalProps {
   user: UserWithRegistrations | null;
@@ -28,7 +28,7 @@ export default function UserModal({ user, onClose }: UserModalProps) {
     setIsImpersonating(true);
 
     try {
-      const authData = await authService.impersonate(user.id);
+      const authData = await authClientService.impersonate(user.id);
 
       await adminSuccess({
         title: 'SUCCESS!',

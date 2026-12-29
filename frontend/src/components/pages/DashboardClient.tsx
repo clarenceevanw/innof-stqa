@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchClient } from "@/lib/fetch-client";
+import { competitionClientService } from "@/services/client/competition.client";
+import { userClientService } from "@/services/client/user.client";
 import Navbar from "@/components/opening/navbar";
 import UserQrScanner from "@/components/user/attendance/UserQrScanner";
 import toast from "react-hot-toast";
@@ -29,12 +30,7 @@ export default function DashboardClient() {
 
   const { data: registrations, isLoading: isRegLoading } = useQuery({
     queryKey: ["my-registrations"],
-    queryFn: async () => {
-      const res = await fetchClient<any>("/api/registrations", {
-        method: "GET",
-      });
-      return res.data;
-    },
+    queryFn: () => userClientService.getRegistrations(),
     enabled: status === "authenticated",
   });
 
@@ -106,10 +102,7 @@ export default function DashboardClient() {
       chunkData.append("chunk_index", i.toString());
       chunkData.append("total_chunks", totalChunks.toString());
 
-      await fetchClient(`/api/competitions/${uploadCompKey}/chunk-upload`, {
-        method: "POST",
-        body: chunkData,
-      });
+      await competitionClientService.uploadChunk(uploadCompKey!, chunkData);
     }
   };
 
@@ -137,11 +130,7 @@ export default function DashboardClient() {
       await uploadFileInChunks(conceptFile, fileId, "concept");
 
       toast.loading("Finalizing Submission...", { id: "uploading-toast" });
-      await fetchClient(`/api/competitions/${uploadCompKey}/submission`, {
-        method: "POST",
-        body: JSON.stringify({ file_id: fileId }),
-        headers: { "Content-Type": "application/json" }
-      });
+      await competitionClientService.submitSubmission(uploadCompKey!, fileId);
       toast.dismiss("uploading-toast");
 
       toast.success("Artwork successfully uploaded!", {

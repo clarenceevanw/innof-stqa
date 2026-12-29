@@ -4,7 +4,8 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { adminSuccess, adminError } from '@/lib/admin-swal';
-import { fetchClient } from "@/lib/fetch-client";
+import { attendanceClientService } from "@/services/client/attendance.client";
+import type { ScanAttendancePayload } from "@/types/attendance";
 
 export default function AttendanceClient() {
   const [manualId, setManualId] = useState("");
@@ -54,7 +55,7 @@ export default function AttendanceClient() {
     // Cek apakah raw UUID lama (format 8-4-4-4-12)
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scannedData);
     
-    let payload = {};
+    let payload: ScanAttendancePayload;
     if (isUUID) {
       // Backward compatibility untuk event lama
       payload = { id: scannedData, type: "event" };
@@ -64,12 +65,9 @@ export default function AttendanceClient() {
     }
 
     try {
-      const res = await fetchClient<any>(`/api/admin/scan/attendance`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const res = await attendanceClientService.scanAttendance(payload);
 
-      const category = res.data?.category || res.category || 'guest';
+      const category = res.data?.category || 'guest';
       let badgeHtml = '';
       let title = "ACCESS GRANTED";
       let popupClass = '';

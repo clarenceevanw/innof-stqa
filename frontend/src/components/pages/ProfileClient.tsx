@@ -8,7 +8,7 @@ import Navbar from "@/components/opening/navbar";
 import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import imageCompression from "browser-image-compression";
-import { authService } from "@/services/auth-service";
+import { authClientService } from "@/services/client/auth.client";
 import { UserWithRegistrations } from "@/types/user";
 import palette from "@/config/palette";
 import PhoneInput from "@/components/ui/PhoneInput";
@@ -36,7 +36,7 @@ export default function ProfileClient() {
 
   const { data: profileData, isLoading } = useQuery({
     queryKey: ["user-profile"],
-    queryFn: () => authService.getProfile(),
+    queryFn: () => authClientService.getProfile(),
   });
 
   const profile = profileData as UserWithRegistrations | undefined;
@@ -142,7 +142,7 @@ export default function ProfileClient() {
         }
       }
 
-      const message = await authService.updateProfile(formData);
+      const message = await authClientService.updateProfile(formData);
 
       toast.success(message || "Identity recalibrated successfully!", {
         style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` },

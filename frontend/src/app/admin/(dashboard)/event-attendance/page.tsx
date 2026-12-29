@@ -1,5 +1,5 @@
 import AttendanceClient from "@/components/admin/event-attendance/AttendanceClient";
-import { registrationService } from "@/services/registration-service";
+import { registrationServerService } from "@/services/server/registration.server";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string; search?: string; event_name?: string; user_type?: string; participant_type?: string; attended_status?: string }> }) {
   const params = await searchParams;
@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const participant_type = params.participant_type || "";
   const attended_status = params.attended_status || "";
   
-  const response = await registrationService.getEventRegistrations({
+  const response = await registrationServerService.getEventRegistrations({
     page, 
     search, 
     status: "VERIFIED", // Only get verified registrations

@@ -1,7 +1,6 @@
 import ProfileClient from "@/components/pages/ProfileClient";
 import Beams from "@/components/ui/Beams";
 import palette from "@/config/palette";
-import { Metadata } from "next";
 
 export default function ProfilePage() {
   return (

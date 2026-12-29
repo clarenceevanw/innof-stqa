@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { eventService } from '@/services/event-service';
+import { eventClientService } from '@/services/client/event.client';
 import { adminError } from '@/lib/admin-swal';
 
 interface RotatingQrGeneratorProps {
@@ -42,7 +42,7 @@ export default function RotatingQrGenerator({ eventId, onTerminate }: RotatingQr
 
   const { data, isError, error, refetch } = useQuery({
     queryKey: ['rotating-qr', eventId, selectedRotation],
-    queryFn: () => eventService.getRotatingQr(eventId, selectedRotation),
+    queryFn: () => eventClientService.getRotatingQr(eventId, selectedRotation),
     refetchInterval: mode === 'in' && !setupMode
       ? (isStatic ? false : selectedRotation * 1000)
       : false,

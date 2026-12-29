@@ -4,11 +4,11 @@ import React, { useState, useEffect } from "react";
 import { UniversalTable, Column } from "@/components/admin/UniversalTable";
 import { UniversalPagination } from "@/components/admin/UniversalPagination";
 import { useRouter, useSearchParams } from "next/navigation";
-import { registrationService } from "@/services/registration-service";
+import { registrationClientService } from "@/services/client/registration.client";
 import { adminConfirm, adminSuccess, adminError } from '@/lib/admin-swal';
 import { EventRegistrationWithUserAndEvent } from "@/types/registration";
 import { PaginatedResponse } from "@/types";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 
 interface AttendanceClientProps {
   data: EventRegistrationWithUserAndEvent[];
@@ -35,7 +35,7 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const evts = await eventService.getEvents();
+        const evts = await eventClientService.getEvents();
         setEventOptions(evts.map(e => e.title));
       } catch (err) {
         console.error("Failed to fetch event options", err);
@@ -101,33 +101,6 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
     return () => window.removeEventListener('keydown', handleEsc);
   }, [selectedDetail, showFilterModal]);
 
-  const handleAttendance = async (id: string, newStatus: string) => {
-    const result = await adminConfirm({
-      title: 'KONFIRMASI',
-      text: `Ubah status kehadiran menjadi ${newStatus.replace('_', ' ').toUpperCase()}?`,
-      confirmButtonText: 'YA',
-      cancelButtonText: 'BATAL',
-    });
-
-    if (!result.isConfirmed) return;
-
-    setLoadingId(id);
-    try {
-      await registrationService.updateEventAttendance(id, newStatus);
-
-      await adminSuccess({
-        title: 'BERHASIL!',
-        text: `Status kehadiran berhasil diubah`,
-      });
-
-      router.refresh();
-    } catch (error: any) {
-      adminError({ title: 'GAGAL!', text: error.message || 'Terjadi kesalahan' });
-    } finally {
-      setLoadingId(null);
-    }
-  };
-
   const handleTicketAttendance = async (ticketId: string, newStatus: string) => {
     const result = await adminConfirm({
       title: 'KONFIRMASI',
@@ -140,7 +113,7 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
 
     setLoadingId(ticketId);
     try {
-      await registrationService.updateTicketAttendance(ticketId, newStatus);
+      await registrationClientService.updateTicketAttendance(ticketId, newStatus);
 
       await adminSuccess({
         title: 'BERHASIL!',
@@ -202,25 +175,24 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
       header: "KEHADIRAN",
       key: "attended",
       render: (item) => {
-        const isMultiTicket = item.event.category === 'FASHION_SHOW' || (item.event.max_tickets_per_user ?? 1) > 1;
+        const tickets = item.tickets || [];
 
-        if (isMultiTicket) {
-          const totalTickets = item.tickets?.length || 0;
-          const checkedIn = item.tickets?.filter(t => t.attended_status === 'checked_in' || t.attended_status === 'checked_out').length || 0;
-          
+        if (tickets.length === 0) {
           return (
-            <span className={`px-3 py-1.5 border-[3px] border-[#1c1c1b] font-black text-xs uppercase shadow-[3px_3px_0px_#1c1c1b] transition-colors
-              ${checkedIn === totalTickets && totalTickets > 0 ? 'bg-green-400' : checkedIn > 0 ? 'bg-yellow-300' : 'bg-gray-300'}`}>
-              {checkedIn} / {totalTickets} HADIR
+            <span className="px-3 py-1.5 border-[3px] border-[#1c1c1b] bg-gray-200 font-black text-xs uppercase shadow-[3px_3px_0px_#1c1c1b]">
+              BELUM ADA TIKET
             </span>
           );
-        } else {
-          const attended = (item as any).attended_status || 'pending';
+        }
+
+        if (tickets.length === 1) {
+          const ticket = tickets[0];
+          const attended = ticket.attended_status || 'pending';
           return (
             <select
               value={attended}
-              onChange={(e) => handleAttendance(item.id, e.target.value)}
-              disabled={loadingId === item.id}
+              onChange={(e) => handleTicketAttendance(ticket.id, e.target.value)}
+              disabled={loadingId === ticket.id}
               className={`px-3 py-1.5 border-[3px] border-[#1c1c1b] font-black text-xs uppercase cursor-pointer outline-none shadow-[4px_4px_0px_#1c1c1b] transition-colors
                 ${attended === 'checked_in' ? 'bg-green-400' : attended === 'checked_out' ? 'bg-blue-400 text-white' : 'bg-gray-300'}`}
             >
@@ -230,6 +202,17 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
             </select>
           );
         }
+
+        const checkedIn = tickets.filter(
+          (t) => t.attended_status === 'checked_in' || t.attended_status === 'checked_out'
+        ).length;
+
+        return (
+          <span className={`px-3 py-1.5 border-[3px] border-[#1c1c1b] font-black text-xs uppercase shadow-[3px_3px_0px_#1c1c1b] transition-colors
+            ${checkedIn === tickets.length ? 'bg-green-400' : checkedIn > 0 ? 'bg-yellow-300' : 'bg-gray-300'}`}>
+            {checkedIn} / {tickets.length} HADIR
+          </span>
+        );
       }
     },
     {
@@ -607,14 +590,14 @@ export default function AttendanceClient({ data, meta, title }: AttendanceClient
               </div>
             </div>
 
-            {/* GUESTS & TICKETS */}
-            {(selectedDetail.event.category === 'FASHION_SHOW' || (selectedDetail.event.max_tickets_per_user ?? 1) > 1) && (
+            {/* TICKETS */}
+            {selectedDetail.tickets && selectedDetail.tickets.length > 0 && (
               <div className="mb-6">
                 <h3 className="text-xl font-black text-[#1C1C1B] uppercase mb-4 border-b-2 border-[#1c1c1b] pb-2">
-                  Guests & Tickets ({selectedDetail.tickets?.length || 0})
+                  Guests & Tickets ({selectedDetail.tickets.length})
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {selectedDetail.tickets?.map((ticket: any, i: number) => {
+                  {selectedDetail.tickets.map((ticket, i) => {
                     const attended = ticket.attended_status || 'pending';
                     return (
                       <div key={ticket.id} className="p-4 bg-white border-[3px] border-[#1c1c1b] shadow-[4px_4px_0px_#1c1c1b] flex flex-col justify-between">

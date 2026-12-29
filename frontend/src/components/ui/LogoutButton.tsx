@@ -1,7 +1,7 @@
 "use client";
 
 import { signOut, useSession } from "next-auth/react";
-import { authService } from "@/services/auth-service";
+import { authClientService } from "@/services/client/auth.client";
 import toast from "react-hot-toast";
 
 export function LogoutButton() {
@@ -14,7 +14,7 @@ export function LogoutButton() {
     try {
       toast.loading("Proses logout...", { id: "logout-toast" });
       
-      await authService.logout(); 
+      await authClientService.logout(); 
       toast.success("Berhasil logout!", { id: "logout-toast" });
 
     } catch (error) {

@@ -4,11 +4,11 @@ import React, { useState, useEffect } from "react";
 import { UniversalTable, Column } from "@/components/admin/UniversalTable";
 import { UniversalPagination } from "@/components/admin/UniversalPagination";
 import { useRouter } from "next/navigation";
-import { registrationService } from "@/services/registration-service"; 
+import { registrationClientService } from "@/services/client/registration.client";
 import { adminConfirm, adminSuccess, adminError, adminLoading, adminInput } from '@/lib/admin-swal';
 import { CompetitionRegistrationWithUserAndCompetition, RegistrationStatus } from "@/types/registration";
 import { PaginatedResponse } from "@/types";
-import { competitionService } from "@/services/competition-service";
+import { competitionClientService } from "@/services/client/competition.client";
 
 interface CompetitionRegistrationClientProps {
   data: CompetitionRegistrationWithUserAndCompetition[];
@@ -40,7 +40,7 @@ export default function CompetitionRegistrationClient({ data, meta, title }: Com
   useEffect(() => {
     const fetchCompetitions = async () => {
       try {
-        const comps = await competitionService.getCompetitions();
+        const comps = await competitionClientService.getCompetitions();
         setCompetitionOptions(comps.map(c => c.name));
       } catch (err) {
         console.error("Failed to fetch competition options", err);
@@ -91,7 +91,7 @@ export default function CompetitionRegistrationClient({ data, meta, title }: Com
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      await registrationService.exportCompetitionsRegistrations();
+      await registrationClientService.exportCompetitionsRegistrations();
     } catch (error) {
       alert("Gagal mengexport data");
     } finally {
@@ -168,7 +168,7 @@ export default function CompetitionRegistrationClient({ data, meta, title }: Com
     try {
       adminLoading('SEDANG MEMPROSES...');
 
-      await registrationService.updateCompetitionStatus(id, newStatus as RegistrationStatus, rejectionReason);
+      await registrationClientService.updateCompetitionStatus(id, newStatus as RegistrationStatus, rejectionReason);
 
       await adminSuccess({ title: 'BERHASIL!' });
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 import { useSession } from "next-auth/react";
 import palette from "@/config/palette";
 import Navbar from "../opening/navbar";
@@ -18,7 +18,7 @@ export default function EventCatalogPage() {
 
   const { data: rawEvents, isLoading } = useQuery({
     queryKey: ["events"],
-    queryFn: eventService.getEvents,
+    queryFn: eventClientService.getEvents,
   });
 
   const events = (() => {

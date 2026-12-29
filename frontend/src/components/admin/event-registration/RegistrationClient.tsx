@@ -4,11 +4,11 @@ import React, { useState, useEffect } from "react";
 import { UniversalTable, Column } from "@/components/admin/UniversalTable";
 import { UniversalPagination } from "@/components/admin/UniversalPagination";
 import { useRouter } from "next/navigation";
-import { registrationService } from "@/services/registration-service";
+import { registrationClientService } from "@/services/client/registration.client";
 import { adminConfirm, adminSuccess, adminError, adminLoading, adminInput } from '@/lib/admin-swal';
 import { EventRegistrationWithUserAndEvent, RegistrationStatus } from "@/types/registration";
 import { PaginatedResponse } from "@/types";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 
 interface EventRegistrationClientProps {
   data: EventRegistrationWithUserAndEvent[];
@@ -39,7 +39,7 @@ export default function EventRegistrationClient({ data, meta, title }: EventRegi
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const evts = await eventService.getEvents();
+        const evts = await eventClientService.getEvents();
         setEventOptions(evts.map(e => e.title));
       } catch (err) {
         console.error("Failed to fetch event options", err);
@@ -67,7 +67,7 @@ export default function EventRegistrationClient({ data, meta, title }: EventRegi
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      await registrationService.exportEventRegistrations();
+      await registrationClientService.exportEventRegistrations();
     } catch (error) {
       alert("Gagal mengexport data events");
     } finally {
@@ -162,7 +162,7 @@ export default function EventRegistrationClient({ data, meta, title }: EventRegi
     try {
       adminLoading('SEDANG MEMPROSES...');
 
-      await registrationService.updateEventStatus(id, newStatus as RegistrationStatus, rejectionReason);
+      await registrationClientService.updateEventStatus(id, newStatus as RegistrationStatus, rejectionReason);
 
       await adminSuccess({ title: 'BERHASIL!' });
 
@@ -639,14 +639,14 @@ export default function EventRegistrationClient({ data, meta, title }: EventRegi
               </div>
             </div>
 
-            {/* GUESTS & TICKETS */}
-            {(selectedDetail.event.category === 'FASHION_SHOW' || (selectedDetail.event.max_tickets_per_user ?? 1) > 1) && (
+            {/* TICKETS */}
+            {selectedDetail.tickets && selectedDetail.tickets.length > 0 && (
               <div className="mb-6">
                 <h3 className="text-xl font-black text-[#1C1C1B] uppercase mb-4 border-b-2 border-[#1c1c1b] pb-2">
-                  Guests & Tickets ({selectedDetail.tickets?.length || 0})
+                  Guests & Tickets ({selectedDetail.tickets.length})
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {selectedDetail.tickets?.map((ticket: any, i: number) => (
+                  {selectedDetail.tickets.map((ticket, i) => (
                     <div key={ticket.id} className="p-4 bg-white border-[3px] border-[#1c1c1b] shadow-[4px_4px_0px_#1c1c1b]">
                       <p className="text-xs font-black text-[#6A5D52] uppercase tracking-wider mb-1">Guest {i + 1}</p>
                       <p className="font-bold text-[#1c1c1b] text-lg uppercase">{ticket.guest_name}</p>

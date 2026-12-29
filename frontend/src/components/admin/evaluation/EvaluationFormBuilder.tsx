@@ -4,10 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import {
-  evaluationQuestionService,
-  EvaluationQuestion,
-} from '@/services/evaluation-question-service';
+import { evaluationQuestionClientService } from '@/services/client/evaluation-question.client';
+import { EvaluationQuestion } from '@/types/evaluation';
 import { adminConfirm, adminSuccess, adminError } from '@/lib/admin-swal';
 import QuestionFormModal from './QuestionFormModal';
 import HeaderFormModal from './HeaderFormModal';
@@ -30,7 +28,7 @@ export default function EvaluationFormBuilder({ eventId, eventTitle }: Evaluatio
 
   const { data: questions, isLoading } = useQuery({
     queryKey: ['evaluation-questions', eventId],
-    queryFn: () => evaluationQuestionService.getQuestions(eventId),
+    queryFn: () => evaluationQuestionClientService.getQuestions(eventId),
   });
 
   const sortedQuestions = useMemo(() => {
@@ -45,7 +43,7 @@ export default function EvaluationFormBuilder({ eventId, eventTitle }: Evaluatio
 
   const deleteMutation = useMutation({
     mutationFn: (questionId: string) =>
-      evaluationQuestionService.deleteQuestion(eventId, questionId),
+      evaluationQuestionClientService.deleteQuestion(eventId, questionId),
     onSuccess: (message) => {
       queryClient.invalidateQueries({ queryKey: ['evaluation-questions', eventId] });
       adminSuccess({ title: 'Question Deleted', text: message });
@@ -57,7 +55,7 @@ export default function EvaluationFormBuilder({ eventId, eventTitle }: Evaluatio
 
   const reorderMutation = useMutation({
     mutationFn: (questionIds: string[]) =>
-      evaluationQuestionService.reorderQuestions(eventId, questionIds),
+      evaluationQuestionClientService.reorderQuestions(eventId, questionIds),
     onSuccess: (result) => {
       queryClient.setQueryData(['evaluation-questions', eventId], result.data);
     },
@@ -163,7 +161,7 @@ export default function EvaluationFormBuilder({ eventId, eventTitle }: Evaluatio
 
     // If it changed pages, we MUST update the page_number on the backend separately
     if (sourcePage !== destPage) {
-      evaluationQuestionService.updateQuestion(eventId, updatedQuestion.id, updatedQuestion)
+      evaluationQuestionClientService.updateQuestion(eventId, updatedQuestion.id, updatedQuestion)
         .then(() => {
           queryClient.invalidateQueries({ queryKey: ['evaluation-questions', eventId] });
         });

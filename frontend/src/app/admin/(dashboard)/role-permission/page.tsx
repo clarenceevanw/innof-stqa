@@ -1,10 +1,10 @@
 import RolePermissionClient from '@/components/admin/role-permission/RolePermissionClient';
-import { rolePermissionService } from '@/services/role-permission-service';
+import { rolePermissionServerService } from '@/services/server/role-permission.server';
 
 export default async function RolePermissionPage() {
   const [rolesResponse, permissionsResponse] = await Promise.all([
-    rolePermissionService.getRoles(),
-    rolePermissionService.getPermissions(),
+    rolePermissionServerService.getRoles(),
+    rolePermissionServerService.getPermissions(),
   ]);
 
   return (

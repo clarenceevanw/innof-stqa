@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Division } from "@/types/division";
 import { PaginatedResponse } from "@/types";
-import { divisionService } from "@/services/division-service";
+import { divisionClientService } from "@/services/client/division.client";
 import { adminConfirm, adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import { UniversalTable } from "../UniversalTable";
 import { UniversalPagination } from "../UniversalPagination";
@@ -51,7 +51,7 @@ export default function DivisionClient({ data }: Props) {
     if (result.isConfirmed) {
       try {
         adminLoading("DELETING DIVISION...");
-        const response = await divisionService.deleteDivision(division.id);
+        const response = await divisionClientService.deleteDivision(division.id);
         
         if (response.success) {
           await adminSuccess({

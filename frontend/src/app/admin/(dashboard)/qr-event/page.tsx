@@ -1,8 +1,8 @@
-import { eventService } from '@/services/event-service';
+import { eventServerService } from '@/services/server/event.server';
 import QrEventClient from '@/components/admin/attendance/QrEventClient';
 
 export default async function QrEventPage() {
-  const events = await eventService.getEvents();
+  const events = await eventServerService.getEvents();
 
   return <QrEventClient initialEvents={events} />;
 }

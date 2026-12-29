@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { eventService } from '@/services/event-service';
+import { eventClientService } from '@/services/client/event.client';
 import Swal from 'sweetalert2';
 import palette from '@/config/palette';
 
@@ -24,7 +24,7 @@ export default function VerifyClient() {
     const verifyAttendance = async () => {
       setStatus('VERIFYING');
       try {
-        const res = await eventService.userScanCheckIn(token);
+        const res = await eventClientService.userScanCheckIn(token);
         setStatus('GRANTED');
         setMessage(res.message);
 

@@ -1,4 +1,4 @@
-import { attendanceService } from '@/services/attendance-service';
+import { attendanceServerService } from '@/services/server/attendance.server';
 import AttendanceLogClient from '@/components/admin/attendance/AttendanceLogClient';
 import { redirect } from 'next/navigation';
 
@@ -14,7 +14,7 @@ export default async function AttendanceLogPage({
   const eventId = params.event_id || '';
 
   try {
-    const data = await attendanceService.getAttendanceLogs(page, search, userType, eventId);
+    const data = await attendanceServerService.getAttendanceLogs(page, search, userType, eventId);
     return <AttendanceLogClient initialData={data} />;
   } catch (error: any) {
     if (error?.message?.includes('Unauthenticated') || error?.message?.includes('Unauthorized')) {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Role, Permission } from "@/types/admin";
-import { rolePermissionService } from "@/services/role-permission-service";
+import { rolePermissionClientService } from "@/services/client/role-permission.client";
 import { adminConfirm, adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import { RoleModal } from "./RoleModal";
 import { PermissionModal } from "./PermissionModal";
@@ -36,8 +36,8 @@ export default function RolePermissionClient({ initialRoles, initialPermissions 
     try {
       setLoading(true);
       const [rolesResponse, permissionsResponse] = await Promise.all([
-        rolePermissionService.getRoles(),
-        rolePermissionService.getPermissions(),
+        rolePermissionClientService.getRoles(),
+        rolePermissionClientService.getPermissions(),
       ]);
       
       if (rolesResponse.success && permissionsResponse.success) {
@@ -77,7 +77,7 @@ export default function RolePermissionClient({ initialRoles, initialPermissions 
     if (result.isConfirmed) {
       try {
         adminLoading("DELETING ROLE...");
-        const response = await rolePermissionService.deleteRole(role.id);
+        const response = await rolePermissionClientService.deleteRole(role.id);
         
         if (response.success) {
           await adminSuccess({
@@ -124,7 +124,7 @@ export default function RolePermissionClient({ initialRoles, initialPermissions 
     if (result.isConfirmed) {
       try {
         adminLoading("DELETING PERMISSION...");
-        const response = await rolePermissionService.deletePermission(permission.id);
+        const response = await rolePermissionClientService.deletePermission(permission.id);
         
         if (response.success) {
           await adminSuccess({
@@ -156,7 +156,7 @@ export default function RolePermissionClient({ initialRoles, initialPermissions 
 
     try {
       adminLoading("UPDATING PERMISSIONS...");
-      const response = await rolePermissionService.assignPermissions(
+      const response = await rolePermissionClientService.assignPermissions(
         selectedRole.id,
         newPermissions
       );

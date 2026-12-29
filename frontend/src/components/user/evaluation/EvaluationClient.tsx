@@ -2,26 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { eventService } from '@/services/event-service';
+import { eventClientService } from '@/services/client/event.client';
 import Swal from 'sweetalert2';
 import palette from '@/config/palette';
-
-interface EvaluationQuestion {
-  id: string;
-  event_id?: string;
-  type: 'text' | 'multiple_choice' | 'rating' | 'header';
-
-  question_text?: string;
-  options?: string[] | null;
-  is_required?: boolean;
-
-  // new fields
-  sort_order?: number;
-  page_number?: number;
-
-  header_title?: string | null;
-  header_description?: string | null;
-}
+import { EvaluationQuestion } from '@/types/evaluation';
 
 export default function EvaluationClient({ eventId }: { eventId: string }) {
   const router = useRouter();
@@ -86,7 +70,7 @@ export default function EvaluationClient({ eventId }: { eventId: string }) {
   useEffect(() => {
     const fetchQuestions = async () => {
       try {
-        const data = await eventService.getEvaluationQuestions(eventId);
+        const data = await eventClientService.getEvaluationQuestions(eventId);
         setQuestions(data);
 
         // draft prefill (must happen after questions load to align keys)
@@ -157,7 +141,7 @@ export default function EvaluationClient({ eventId }: { eventId: string }) {
           value,
         }));
 
-      const res = await eventService.submitEvaluation(eventId, payload);
+      const res = await eventClientService.submitEvaluation(eventId, payload);
 
       // clear draft
       localStorage.removeItem(draftKey);

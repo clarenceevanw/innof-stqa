@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { userService } from '@/services/user-service'; 
+import { userClientService } from '@/services/client/user.client'; 
 import { useSession } from 'next-auth/react';
 import Swal from 'sweetalert2'; 
 import imageCompression from 'browser-image-compression';
@@ -38,7 +38,7 @@ export function CompleteProfileForm() {
 
   const { data: statusData, isLoading: isLoadingStatus } = useQuery({
       queryKey: ['profileStatus'],
-      queryFn: userService.checkStatus,
+      queryFn: userClientService.checkStatus,
       enabled: status === 'authenticated'
   });
 
@@ -186,7 +186,7 @@ export function CompleteProfileForm() {
         if (batch) draftForm.append('draft_data[batch]', batch);
         if (institution) draftForm.append('draft_data[institution]', institution);
 
-        userService.saveDraft(draftForm)
+        userClientService.saveDraft(draftForm)
           .then(() => {
             console.log("Draft auto-saved");
             setFormErrors(null);
@@ -247,7 +247,7 @@ export function CompleteProfileForm() {
         formData.append('id_card_path', documentFile); 
       }
 
-      await userService.submitProfile(formData as any); 
+      await userClientService.submitProfile(formData as any); 
       await queryClient.invalidateQueries({ queryKey: ['profileStatus'] });
       await update({ is_profile_complete: true });
       
@@ -317,7 +317,7 @@ export function CompleteProfileForm() {
     setIsLoading(true);
 
     try {
-      await userService.submitGuestProfile({
+      await userClientService.submitGuestProfile({
         name: name || undefined,
         phone: guestPhone || undefined,
       });

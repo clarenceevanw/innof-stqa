@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { evaluationQuestionService } from '@/services/evaluation-question-service';
-import { eventService } from '@/services/event-service';
+import { evaluationQuestionClientService } from '@/services/client/evaluation-question.client';
+import { eventClientService } from '@/services/client/event.client';
 import { adminSuccess, adminError } from '@/lib/admin-swal';
 
 interface ImportQuestionsModalProps {
@@ -16,12 +16,12 @@ export default function ImportQuestionsModal({ targetEventId, onClose }: ImportQ
 
   const { data: events = [], isLoading: eventsLoading } = useQuery({
     queryKey: ['events-list'],
-    queryFn: () => eventService.getEvents(),
+    queryFn: () => eventClientService.getEvents(),
   });
 
   const importMutation = useMutation({
     mutationFn: (sourceEventId: string) =>
-      evaluationQuestionService.importQuestions(targetEventId, sourceEventId),
+      evaluationQuestionClientService.importQuestions(targetEventId, sourceEventId),
     onSuccess: (result) => {
       adminSuccess({
         title: 'Import Complete',

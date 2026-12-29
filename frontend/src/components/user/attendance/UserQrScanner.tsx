@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import Swal from "sweetalert2";
-import { eventService } from "@/services/event-service";
+import { eventClientService } from "@/services/client/event.client";
 
 export default function UserQrScanner() {
   const [isProcessing, setIsProcessing] = useState(false);
@@ -46,7 +46,7 @@ export default function UserQrScanner() {
     setIsProcessing(true);
 
     try {
-      const res = await eventService.userScanCheckIn(token);
+      const res = await eventClientService.userScanCheckIn(token);
 
       // Matikan kamera jika sukses agar tidak scan berulang
       setCameraActive(false);

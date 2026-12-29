@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { Role, RoleFormData } from "@/types/admin";
-import { rolePermissionService } from "@/services/role-permission-service";
+import { rolePermissionClientService } from "@/services/client/role-permission.client";
 import { adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import Swal from "sweetalert2";
 
@@ -35,9 +35,9 @@ export function RoleModal({ role, onClose }: Props) {
       adminLoading(role ? "UPDATING ROLE..." : "CREATING ROLE...");
 
       if (role) {
-        await rolePermissionService.updateRole(role.id, formData);
+        await rolePermissionClientService.updateRole(role.id, formData);
       } else {
-        await rolePermissionService.createRole(formData);
+        await rolePermissionClientService.createRole(formData);
       }
 
       await adminSuccess({

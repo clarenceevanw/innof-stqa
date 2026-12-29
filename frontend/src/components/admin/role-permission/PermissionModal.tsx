@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { Permission, PermissionFormData } from "@/types/admin";
-import { rolePermissionService } from "@/services/role-permission-service";
+import { rolePermissionClientService } from "@/services/client/role-permission.client";
 import { adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import Swal from "sweetalert2";
 
@@ -35,9 +35,9 @@ export function PermissionModal({ permission, onClose }: Props) {
       adminLoading(permission ? "UPDATING PERMISSION..." : "CREATING PERMISSION...");
 
       if (permission) {
-        await rolePermissionService.updatePermission(permission.id, formData);
+        await rolePermissionClientService.updatePermission(permission.id, formData);
       } else {
-        await rolePermissionService.createPermission(formData);
+        await rolePermissionClientService.createPermission(formData);
       }
 
       await adminSuccess({

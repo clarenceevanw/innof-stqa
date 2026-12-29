@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from 'react';
-import { EvaluationQuestion } from '@/services/evaluation-question-service';
+import { EvaluationQuestion } from '@/types/evaluation';
 
 interface LivePreviewProps {
   questions: EvaluationQuestion[];

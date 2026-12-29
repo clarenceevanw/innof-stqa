@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { EventResource, EventPayload } from '@/types/event';
-import { eventService } from '@/services/event-service';
+import { eventClientService } from '@/services/client/event.client';
 import { ApiValidationErrors } from '@/types/api';
 import EventCard from './EventCard';
 import EventModal from './EventModal';
@@ -78,7 +78,7 @@ export default function EventClient({ initialEvents }: EventClientProps) {
       if (result.isConfirmed) {
         try {
           adminLoading('MENGHAPUS...');
-          await eventService.deleteEvent(id);
+          await eventClientService.deleteEvent(id);
           setEvents(events.filter((event) => event.id !== id));
           adminSuccess({ title: "TERHAPUS!", text: "Event berhasil dihapus." });
         } catch (error: any) {
@@ -104,12 +104,12 @@ export default function EventClient({ initialEvents }: EventClientProps) {
 
     try {
       if (isEditing) {
-        const result = await eventService.updateEvent(editingId, formData);
+        const result = await eventClientService.updateEvent(editingId, formData);
         const resource = (result.data ? result.data : result) as EventResource;
         
         setEvents(events.map((event) => (event.id === editingId ? { ...event, ...resource } : event)));
       } else {
-        const result = await eventService.storeEvent(formData);
+        const result = await eventClientService.storeEvent(formData);
         const resource = (result.data ? result.data : result) as EventResource;
         
         setEvents([...events, resource]);

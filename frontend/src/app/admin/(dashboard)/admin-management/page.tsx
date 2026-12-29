@@ -1,6 +1,6 @@
-import { adminService } from '@/services/admin-service';
-import { divisionService } from '@/services/division-service';
-import { rolePermissionService } from '@/services/role-permission-service';
+import { adminServerService } from '@/services/server/admin.server';
+import { divisionServerService } from '@/services/server/division.server';
+import { rolePermissionServerService } from '@/services/server/role-permission.server';
 import AdminManagementClient from '@/components/admin/admin-management/AdminManagementClient';
 
 export default async function AdminManagementPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
@@ -8,9 +8,9 @@ export default async function AdminManagementPage({ searchParams }: { searchPara
   const page = parseInt(params.page || "1");
   
   const [admins, divisionsResponse, rolesResponse] = await Promise.all([
-    adminService.getAdmins(page),
-    divisionService.getAllDivisions(),
-    rolePermissionService.getRoles(),
+    adminServerService.getAdmins(page),
+    divisionServerService.getAllDivisions(),
+    rolePermissionServerService.getRoles(),
   ]);
 
   return (

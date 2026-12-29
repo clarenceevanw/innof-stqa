@@ -1,5 +1,5 @@
 import RegistrationClient from "@/components/admin/event-registration/RegistrationClient";
-import { registrationService } from "@/services/registration-service"; // 👈 Import yang SERVER
+import { registrationServerService } from "@/services/server/registration.server";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string; search?: string; status?: string; event_name?: string; user_type?: string; participant_type?: string }> }) {
   const params = await searchParams;
@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const user_type = params.user_type || "";
   const participant_type = params.participant_type || "";
   
-  const response = await registrationService.getEventRegistrations({
+  const response = await registrationServerService.getEventRegistrations({
     page, search, status, event_name, user_type, participant_type
   });
 

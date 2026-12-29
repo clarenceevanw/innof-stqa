@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Admin, AdminFormData, Role } from "@/types/admin";
 import { Division } from "@/types/division";
-import { adminService } from "@/services/admin-service";
+import { adminClientService } from "@/services/client/admin.client";
 import { adminSuccess, adminError, adminLoading } from "@/lib/admin-swal";
 import Swal from "sweetalert2";
 
@@ -43,9 +43,9 @@ export function AdminModal({ admin, divisions, roles, onClose }: Props) {
 
       let response;
       if (admin) {
-        response = await adminService.updateAdmin(admin.id, formData);
+        response = await adminClientService.updateAdmin(admin.id, formData);
       } else {
-        response = await adminService.createAdmin(formData);
+        response = await adminClientService.createAdmin(formData);
       }
 
       if (response.success) {

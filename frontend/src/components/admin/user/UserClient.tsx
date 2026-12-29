@@ -7,7 +7,7 @@ import { UniversalTable, Column } from '@/components/admin/UniversalTable';
 import { UniversalPagination } from '@/components/admin/UniversalPagination';
 import { PaginatedResponse } from '@/types';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { userService } from '@/services/user-service';
+import { userClientService } from '@/services/client/user.client';
 
 interface UserClientProps {
   data: PaginatedResponse<UserWithRegistrations>;
@@ -67,7 +67,7 @@ export default function UserClient({ data }: UserClientProps) {
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      await userService.exportUsers();
+      await userClientService.exportUsers();
     } catch (error) {
       alert("Gagal mengexport data");
     } finally {

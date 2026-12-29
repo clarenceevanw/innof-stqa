@@ -1,4 +1,4 @@
-import { userService } from '@/services/user-service';
+import { userServerService } from '@/services/server/user.server';
 import UserClient from '@/components/admin/user/UserClient';
 import { redirect } from 'next/navigation';
 
@@ -9,7 +9,7 @@ export default async function ManageUserPage({ searchParams }: { searchParams: P
   const type = params.type || "";
   
   try {
-    const users = await userService.getUsers(page, search, type);
+    const users = await userServerService.getUsers(page, search, type);
     return <UserClient data={users} />;
   } catch (error: any) {
     if (error?.message?.includes('Unauthenticated') || error?.message?.includes('Unauthorized')) {

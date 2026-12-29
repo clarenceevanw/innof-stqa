@@ -2,10 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import {
-  evaluationQuestionService,
-  EvaluationResponsesPayload,
-} from '@/services/evaluation-question-service';
+import { evaluationQuestionClientService } from '@/services/client/evaluation-question.client';
 
 interface EvaluationResponsesClientProps {
   eventId: string;
@@ -14,7 +11,7 @@ interface EvaluationResponsesClientProps {
 export default function EvaluationResponsesClient({ eventId }: EvaluationResponsesClientProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['evaluation-responses', eventId],
-    queryFn: () => evaluationQuestionService.getResponses(eventId),
+    queryFn: () => evaluationQuestionClientService.getResponses(eventId),
   });
 
   if (isLoading) {

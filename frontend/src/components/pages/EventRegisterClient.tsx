@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { eventService } from '@/services/event-service';
+import { eventClientService } from '@/services/client/event.client';
 import toast from 'react-hot-toast';
 import Swal from 'sweetalert2';
 import imageCompression from 'browser-image-compression';
@@ -22,7 +22,7 @@ export default function EventRegisterPage() {
 
   const { data: event, isLoading } = useQuery({
     queryKey: ['event', key],
-    queryFn: () => eventService.getEvent(key),
+    queryFn: () => eventClientService.getEvent(key),
     enabled: !!key, 
   });
 
@@ -110,7 +110,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
     queryKey: ['event-status', key], // (Pastikan ini 'competition-status' kalau di file lomba)
     queryFn: async () => {
       try {
-        return await eventService.checkStatusRegistrations(key);
+        return await eventClientService.checkStatusRegistrations(key);
       } catch (error: any) {
         return null;
       }
@@ -221,7 +221,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
 
     setIsSubmitting(true);
     try {
-      await eventService.submitFinal(key, paymentFile as File, guestNames.filter(n => n.trim()));
+      await eventClientService.submitFinal(key, paymentFile as File, guestNames.filter(n => n.trim()));
       toast.success('Registration protocol submitted successfully!', {
         style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` }
       });

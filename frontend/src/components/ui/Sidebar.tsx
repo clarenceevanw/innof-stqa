@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { authService } from "@/services/auth-service";
+import { authClientService } from "@/services/client/auth.client";
+import { getRequiredAdminPermission, hasAdminPermission } from "@/config/rbac";
 import toast from "react-hot-toast";
 
 export function Sidebar() {
@@ -40,7 +41,7 @@ export function Sidebar() {
   const handleLogout = async () => {
     try {
       toast.loading("Keluar dari sistem...", { id: "logout-toast" });
-      await authService.logout();
+      await authClientService.logout();
       toast.success("Berhasil logout!", { id: "logout-toast" });
     } catch (error) {
       toast.error("Sesi server berakhir, menghapus sesi lokal...", { id: "logout-toast" });
@@ -175,11 +176,22 @@ export function Sidebar() {
     }
   ];
 
-  const allowedMenus = adminMenus.filter((menu) => {
-    if (!menu.permission) return true;
-    if (userPermissions.includes("*")) return true;
-    return userPermissions.includes(menu.permission);
-  });
+  const allowedMenus = adminMenus
+    .map((menu) => {
+      if (menu.type === "group" && menu.items) {
+        const visibleItems = menu.items.filter((item) =>
+          hasAdminPermission(userPermissions, getRequiredAdminPermission(item.path))
+        );
+        return visibleItems.length > 0 ? { ...menu, items: visibleItems } : null;
+      }
+
+      if (menu.path && !hasAdminPermission(userPermissions, getRequiredAdminPermission(menu.path))) {
+        return null;
+      }
+
+      return menu;
+    })
+    .filter((menu): menu is NonNullable<typeof menu> => menu !== null);
 
   useEffect(() => {
     const currentGroup = allowedMenus.find(menu =>
