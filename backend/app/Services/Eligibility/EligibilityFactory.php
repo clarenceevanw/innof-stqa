@@ -14,6 +14,10 @@ class EligibilityFactory
             return new RestylingEligibilityChecker();
         }
 
+        if ($event->category === EventCategory::FASHION_SHOW) {
+            return new FashionShowEligibilityChecker();
+        }
+
         return new DefaultEligibilityChecker();
     }
 }

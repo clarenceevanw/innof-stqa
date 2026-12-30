@@ -144,7 +144,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
       Swal.fire({
         icon: 'error',
         title: 'ACCESS DENIED',
-        html: `<p style="font-size: 14px; line-height: 1.6;">${regStatus.eligibility_error}</p>`,
+        html: `<p style="font-size: 14px; line-height: 1.6;">${regStatus?.eligibility_error}</p>`,
         background: palette.onyx,
         color: palette.stucco,
         confirmButtonColor: "#ef4444",
@@ -175,7 +175,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
         router.push('/dashboard');
       });
     }
-  }, [isAlreadyRegistered, router]);
+  }, [isAlreadyRegistered, isEligibilityLocked, regStatus?.eligibility_error, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,6 +292,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
 
   // Layar Loading ditahan sampai API checkStatus selesai!
   if (isLoading || isStatusLoading) return <div className="min-h-screen flex items-center justify-center font-bold tracking-[0.3em] uppercase animate-pulse bg-[#0a0a0a]" style={{ color: palette.ash }}>LOADING EVENT...</div>;
+  if (isEligibilityLocked) return <div className="min-h-screen flex items-center justify-center font-bold tracking-[0.3em] uppercase bg-[#0a0a0a]" style={{ color: palette.ash }}>ACCESS DENIED...</div>;
   if (isAlreadyRegistered) return <div className="min-h-screen flex items-center justify-center font-bold tracking-[0.3em] uppercase bg-[#0a0a0a]" style={{ color: palette.ash }}>CHECKING REGISTRATION...</div>;
   if (!event) return <div className="min-h-screen flex items-center justify-center font-bold tracking-[0.3em] uppercase bg-[#0a0a0a]" style={{ color: palette.ash }}>EVENT NOT FOUND.</div>;
 

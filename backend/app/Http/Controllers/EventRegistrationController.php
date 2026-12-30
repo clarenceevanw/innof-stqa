@@ -57,18 +57,24 @@ class EventRegistrationController extends Controller
             'institution' => $user->institution
         ];
 
-        if (!$registration) {
+        if (!$registration || in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED], true)) {
             $eligibilityChecker = EligibilityFactory::make($event);
             if (!$eligibilityChecker->isEligible($event, $user)) {
-                return $this->success("Belum terdaftar", [
-                    'status'       => 'UNREGISTERED',
-                    'is_locked'    => true,
-                    'draft_data'   => null,
-                    'user_profile' => $userProfile,
-                    'eligibility_error' => $eligibilityChecker->getErrorMessage()
-                ]);
+                return $this->success(
+                    $registration ? "Status registration fetched" : "Belum terdaftar",
+                    [
+                        'registration_id'   => $registration?->id,
+                        'status'            => $registration ? $registration->status->value : 'UNREGISTERED',
+                        'is_locked'         => true,
+                        'draft_data'        => $registration ? ($registration->draft_data ?? (object)[]) : null,
+                        'user_profile'      => $userProfile,
+                        'eligibility_error' => $eligibilityChecker->getErrorMessage(),
+                    ]
+                );
             }
+        }
 
+        if (!$registration) {
             return $this->success("Belum terdaftar", [
                 'status'       => 'UNREGISTERED',
                 'is_locked'    => false,

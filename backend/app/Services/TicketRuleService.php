@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
+use App\Enum\ParticipantType;
 use App\Enum\StatusRegistration;
+use App\Models\CompetitionRegistration;
 use App\Models\Event;
 use App\Models\EventTicketRule;
 use App\Models\User;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class TicketRuleService
 {
@@ -22,6 +23,8 @@ class TicketRuleService
 
     /**
      * Precompute batas maksimum tiket untuk banyak Event sekaligus (menghindari N+1 query).
+     * Khusus lomba GROUP (Restyling), hanya ketua tim (registration.user_id) yang berstatus VERIFIED
+     * yang mendapat kuota grup sebesar (jumlah anggota tim aktual + 1 pendamping), dibatasi rule max_tickets.
      *
      * @param  Collection<int, Event>  $events
      * @return array<string, int>
@@ -37,47 +40,55 @@ class TicketRuleService
             return $result;
         }
 
-        $verifiedCompetitionSlugs = self::getVerifiedCompetitionSlugs($user);
-        if (empty($verifiedCompetitionSlugs)) {
+        $verifiedLeaderRegs = CompetitionRegistration::with(['competition', 'members'])
+            ->where('user_id', $user->id)
+            ->where('status', StatusRegistration::VERIFIED)
+            ->get();
+
+        if ($verifiedLeaderRegs->isEmpty()) {
             return $result;
         }
 
-        $ruleMaxByEvent = EventTicketRule::whereIn('event_id', $events->pluck('id'))
+        $leaderMaxBySlug = [];
+        foreach ($verifiedLeaderRegs as $registration) {
+            $competition = $registration->competition;
+            if (!$competition) {
+                continue;
+            }
+
+            $slug = $competition->slug;
+            $cap = null;
+
+            if ($competition->participant_type === ParticipantType::GROUP->value) {
+                $otherMemberCount = $registration->members
+                    ->where('user_id', '!=', $registration->user_id)
+                    ->count();
+                $teamSize = 1 + $otherMemberCount;
+                $cap = $teamSize + 1;
+            }
+
+            $leaderMaxBySlug[$slug] = $cap;
+        }
+
+        $rules = EventTicketRule::whereIn('event_id', $events->pluck('id'))
             ->where('condition_type', 'competition')
-            ->whereIn('condition_value', $verifiedCompetitionSlugs)
-            ->selectRaw('event_id, MAX(max_tickets) as max_rule_tickets')
-            ->groupBy('event_id')
-            ->pluck('max_rule_tickets', 'event_id');
+            ->whereIn('condition_value', array_keys($leaderMaxBySlug))
+            ->get();
 
         foreach ($events as $event) {
-            $defaultMax = (int) ($event->max_tickets_per_user ?? 1);
-            $ruleMax = (int) ($ruleMaxByEvent[$event->id] ?? 0);
-            $result[$event->id] = max($defaultMax, $ruleMax);
+            $effectiveMax = (int) ($event->max_tickets_per_user ?? 1);
+
+            foreach ($rules->where('event_id', $event->id) as $rule) {
+                $ruleMax = (int) $rule->max_tickets;
+                $teamCap = $leaderMaxBySlug[$rule->condition_value] ?? null;
+                $allowedForRule = $teamCap !== null ? min($ruleMax, $teamCap) : $ruleMax;
+
+                $effectiveMax = max($effectiveMax, $allowedForRule);
+            }
+
+            $result[$event->id] = $effectiveMax;
         }
 
         return $result;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private static function getVerifiedCompetitionSlugs(User $user): array
-    {
-        $asMainRegistrantSlugs = DB::table('competition_registrations')
-            ->join('competitions', 'competition_registrations.competition_id', '=', 'competitions.id')
-            ->where('competition_registrations.user_id', $user->id)
-            ->where('competition_registrations.status', StatusRegistration::VERIFIED->value)
-            ->pluck('competitions.slug')
-            ->toArray();
-
-        $asMemberSlugs = DB::table('competition_members')
-            ->join('competition_registrations', 'competition_members.registration_id', '=', 'competition_registrations.id')
-            ->join('competitions', 'competition_registrations.competition_id', '=', 'competitions.id')
-            ->where('competition_members.user_id', $user->id)
-            ->where('competition_registrations.status', StatusRegistration::VERIFIED->value)
-            ->pluck('competitions.slug')
-            ->toArray();
-
-        return array_values(array_unique(array_merge($asMainRegistrantSlugs, $asMemberSlugs)));
     }
 }
