@@ -64,7 +64,23 @@ export function CompleteProfileForm() {
     const file = e.target.files?.[0];
     if (!file) return setDocumentFile(null);
 
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowedTypes.includes(file.type.toLowerCase())) {
+      setDocumentFile(null);
+      e.target.value = '';
+      return Swal.fire({
+        icon: 'warning',
+        title: 'INVALID FILE TYPE',
+        text: 'File harus berupa gambar JPG, JPEG, atau PNG.',
+        background: palette.onyx,
+        color: palette.stucco,
+        confirmButtonColor: palette.walnut,
+      });
+    }
+
     if (file.size > 5 * 1024 * 1024) {
+      setDocumentFile(null);
+      e.target.value = '';
         return Swal.fire({
             icon: 'warning',
             title: 'FILE TOO LARGE',
@@ -513,7 +529,7 @@ export function CompleteProfileForm() {
                 UPLOAD {userType === 'INTERNAL' ? 'KTM (STUDENT ID)' : 'ID CARD'} (JPG/PNG) *
               </label>
               <input 
-                type="file" accept=".jpg,.jpeg,.png,.pdf"
+                type="file" accept=".jpg,.jpeg,.png"
                 onChange={handleFileUpload}
                 className="w-full text-sm border p-4 cursor-pointer file:mr-6 file:py-3 file:px-6 file:border-0 file:font-bold file:uppercase file:tracking-widest transition-all focus:outline-none focus:border-white/50"
                 style={{ 
