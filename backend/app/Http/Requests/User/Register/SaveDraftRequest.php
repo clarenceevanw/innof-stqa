@@ -27,7 +27,7 @@ class SaveDraftRequest extends ApiRequest
             'draft_data.payment_proof' => [
                 'nullable', 
                 'file',                 
-                'mimes:jpg,jpeg,png,pdf', 
+                'mimes:jpg,jpeg,png', 
                 'max:2048'              
             ],
 
@@ -59,7 +59,7 @@ class SaveDraftRequest extends ApiRequest
 
             // Payment Proof
             'draft_data.payment_proof.file' => 'Payment proof must be a valid file.',
-            'draft_data.payment_proof.mimes' => 'Payment proof must be in JPG, JPEG, PNG, or PDF format.',
+            'draft_data.payment_proof.mimes' => 'Payment proof must be in JPG, JPEG, or PNG format.',
             'draft_data.payment_proof.max' => 'Payment proof file size cannot exceed 2MB.',
         ];
     }
@@ -70,7 +70,7 @@ class SaveDraftRequest extends ApiRequest
         return new SaveDraftDTO(
             userId: $userId,
             activityId: $activityId,
-            draftData: $data['draft_data'],
+            draftData: $data['draft_data'] ?? [],
         );
     }
 }

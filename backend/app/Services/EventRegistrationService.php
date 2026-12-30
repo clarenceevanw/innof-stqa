@@ -44,10 +44,12 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
     public function findEvent(string $key): Event
     {
+        $query = Event::where('is_active', true);
+
         if (Str::isUuid($key)) {
-            $event = Event::where('id', $key)->first();
+            $event = $query->where('id', $key)->first();
         } else {
-            $event = Event::where('slug', $key)->first();
+            $event = $query->where('slug', $key)->first();
         }
 
         if (!$event) {
@@ -146,23 +148,32 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
     public function saveDraft(SaveDraftDTO $dto): EventRegistration
     {
-        $user = User::find($dto->userId);
-        if (!$user) {
-            throw ValidationException::withMessages([
-                'user_id' => ['User tidak ditemukan.'],
-            ]);
-        }
-
-        $event = $this->findEvent($dto->activityId);
-        $eligibilityChecker = EligibilityFactory::make($event);
-        if (!$eligibilityChecker->isEligible($event, $user)) {
-            throw ValidationException::withMessages([
-                'status' => [$eligibilityChecker->getErrorMessage()],
-            ]);
-        }
+        $uploadedDraftPath = $dto->draftData['payment_proof'] ?? null;
+        $cleanupUploadedDraft = function () use ($uploadedDraftPath): void {
+            if (is_string($uploadedDraftPath) && $uploadedDraftPath !== '' && Storage::disk('public')->exists($uploadedDraftPath)) {
+                Storage::disk('public')->delete($uploadedDraftPath);
+            }
+        };
 
         try {
-            return DB::transaction(function () use ($dto) {
+            $user = User::find($dto->userId);
+            if (!$user) {
+                throw ValidationException::withMessages([
+                    'user_id' => ['User tidak ditemukan.'],
+                ]);
+            }
+
+            $event = $this->findEvent($dto->activityId);
+            $eligibilityChecker = EligibilityFactory::make($event);
+            if (!$eligibilityChecker->isEligible($event, $user)) {
+                throw ValidationException::withMessages([
+                    'status' => [$eligibilityChecker->getErrorMessage()],
+                ]);
+            }
+
+            $replacedDraftPath = null;
+
+            $savedRegistration = DB::transaction(function () use ($dto, $uploadedDraftPath, &$replacedDraftPath) {
                 $registration = $this->registration
                     ->where('user_id', $dto->userId)
                     ->where('event_id', $dto->activityId)
@@ -174,13 +185,24 @@ class EventRegistrationService implements EventRegistrationServiceInterface
                     'Data sudah disubmit (Final). Anda tidak bisa mengubah data lagi.'
                 );
 
+                $existingDraftPath = $registration?->draft_data['payment_proof'] ?? null;
+                $draftToSave = $dto->draftData;
+
+                if ($uploadedDraftPath) {
+                    if ($existingDraftPath && $existingDraftPath !== $uploadedDraftPath) {
+                        $replacedDraftPath = $existingDraftPath;
+                    }
+                } elseif (!array_key_exists('payment_proof', $draftToSave)) {
+                    $draftToSave['payment_proof'] = $existingDraftPath;
+                }
+
                 $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED)
                     ? StatusRegistration::REJECTED
                     : StatusRegistration::DRAFT;
 
                 if ($registration) {
                     $registration->update([
-                        'draft_data' => $dto->draftData,
+                        'draft_data' => $draftToSave,
                         'status' => $statusToSave,
                     ]);
 
@@ -190,14 +212,26 @@ class EventRegistrationService implements EventRegistrationServiceInterface
                 return $this->registration->create([
                     'user_id' => $dto->userId,
                     'event_id' => $dto->activityId,
-                    'draft_data' => $dto->draftData,
+                    'draft_data' => $draftToSave,
                     'status' => $statusToSave,
                 ]);
             });
+
+            if (is_string($replacedDraftPath) && $replacedDraftPath !== '' && Storage::disk('public')->exists($replacedDraftPath)) {
+                Storage::disk('public')->delete($replacedDraftPath);
+            }
+
+            return $savedRegistration;
         } catch (UniqueConstraintViolationException $e) {
+            $cleanupUploadedDraft();
+
             throw ValidationException::withMessages([
                 'status' => ['Data pendaftaran sedang diproses. Silakan muat ulang halaman.'],
             ]);
+        } catch (\Throwable $e) {
+            $cleanupUploadedDraft();
+
+            throw $e;
         }
     }
 
@@ -404,6 +438,13 @@ class EventRegistrationService implements EventRegistrationServiceInterface
         }
 
         if ($draftPath && Storage::disk('public')->exists($draftPath)) {
+            $extension = strtolower(pathinfo($draftPath, PATHINFO_EXTENSION));
+            if (!in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                throw ValidationException::withMessages([
+                    'payment_proof' => ['Bukti pembayaran harus berformat JPG, JPEG, atau PNG.'],
+                ]);
+            }
+
             if (str_contains($draftPath, '/draft/')) {
                 $filename = basename($draftPath);
                 $finalPath = "payments/{$filename}";
@@ -465,49 +506,6 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
     public function submitEvaluationAndCheckOut(User $user, string $eventId, array $answers): array
     {
-        $registration = EventRegistration::with(['event', 'tickets'])
-            ->where('user_id', $user->id)
-            ->where('event_id', $eventId)
-            ->first();
-
-        if (!$registration) {
-            throw ValidationException::withMessages([
-                'status' => ['ACCESS DENIED: Anda belum terdaftar di event ini.']
-            ]);
-        }
-
-        if ($registration->status !== StatusRegistration::VERIFIED) {
-            throw ValidationException::withMessages([
-                'status' => ["ACCESS DENIED: Status pendaftaran Anda masih {$registration->status->value}."]
-            ]);
-        }
-
-        if ($registration->evaluation()->exists()) {
-            throw ValidationException::withMessages([
-                'evaluation' => ['SESSION TERMINATED: Evaluasi untuk sesi ini sudah pernah disubmit.']
-            ]);
-        }
-
-        $hasCheckedInTicket = $registration->tickets->contains(
-            fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_IN
-        );
-
-        if (!$hasCheckedInTicket) {
-            $hasCheckedOutTicket = $registration->tickets->contains(
-                fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_OUT
-            );
-
-            if ($hasCheckedOutTicket) {
-                throw ValidationException::withMessages([
-                    'attended_status' => ['SESSION TERMINATED: Anda sudah melakukan Check-Out dan pengisian evaluasi sebelumnya.']
-                ]);
-            }
-
-            throw ValidationException::withMessages([
-                'attended_status' => ['PROTOCOL ERROR: Anda harus melakukan Check-In terlebih dahulu sebelum Check-Out.']
-            ]);
-        }
-
         $questions = EvaluationQuestion::where('event_id', $eventId)->get()->keyBy('id');
         $answerMap = collect($answers)->keyBy('question_id');
 
@@ -547,6 +545,56 @@ class EventRegistrationService implements EventRegistrationServiceInterface
 
         DB::beginTransaction();
         try {
+            $registration = EventRegistration::with(['event', 'tickets'])
+                ->where('user_id', $user->id)
+                ->where('event_id', $eventId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$registration) {
+                throw ValidationException::withMessages([
+                    'status' => ['ACCESS DENIED: Anda belum terdaftar di event ini.']
+                ]);
+            }
+
+            if ($registration->status !== StatusRegistration::VERIFIED) {
+                throw ValidationException::withMessages([
+                    'status' => ["ACCESS DENIED: Status pendaftaran Anda masih {$registration->status->value}."]
+                ]);
+            }
+
+            if ($registration->tickets->count() > 1) {
+                throw ValidationException::withMessages([
+                    'evaluation' => ['Evaluasi check-out hanya berlaku untuk pendaftaran single-ticket.']
+                ]);
+            }
+
+            if ($registration->evaluation()->exists()) {
+                throw ValidationException::withMessages([
+                    'evaluation' => ['SESSION TERMINATED: Evaluasi untuk sesi ini sudah pernah disubmit.']
+                ]);
+            }
+
+            $hasCheckedInTicket = $registration->tickets->contains(
+                fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_IN
+            );
+
+            if (!$hasCheckedInTicket) {
+                $hasCheckedOutTicket = $registration->tickets->contains(
+                    fn (EventTicket $ticket) => $ticket->attended_status === AttendedStatus::CHECKED_OUT
+                );
+
+                if ($hasCheckedOutTicket) {
+                    throw ValidationException::withMessages([
+                        'attended_status' => ['SESSION TERMINATED: Anda sudah melakukan Check-Out dan pengisian evaluasi sebelumnya.']
+                    ]);
+                }
+
+                throw ValidationException::withMessages([
+                    'attended_status' => ['PROTOCOL ERROR: Anda harus melakukan Check-In terlebih dahulu sebelum Check-Out.']
+                ]);
+            }
+
             $evaluation = Evaluation::create([
                 'event_registration_id' => $registration->id,
             ]);
@@ -585,7 +633,13 @@ class EventRegistrationService implements EventRegistrationServiceInterface
                 'event_name' => $registration->event->title,
                 'status'     => 'SESSION TERMINATED / CHECK-OUT SUCCESS',
             ];
-        } catch (\Exception $e) {
+        } catch (UniqueConstraintViolationException $e) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages([
+                'evaluation' => ['SESSION TERMINATED: Evaluasi untuk sesi ini sudah pernah disubmit.']
+            ]);
+        } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
         }

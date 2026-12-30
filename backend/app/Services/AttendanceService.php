@@ -241,6 +241,14 @@ class AttendanceService implements AttendanceServiceInterface
                     'check_in_at' => null,
                     'check_out_at' => null,
                 ]);
+
+                $hasRemainingCheckedOut = EventTicket::where('event_registration_id', $ticket->event_registration_id)
+                    ->where('attended_status', AttendedStatus::CHECKED_OUT->value)
+                    ->exists();
+
+                if (!$hasRemainingCheckedOut) {
+                    $ticket->registration?->evaluation()->delete();
+                }
             }
 
             return $ticket->fresh(['registration.event', 'registration.user']);

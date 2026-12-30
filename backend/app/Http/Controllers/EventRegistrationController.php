@@ -97,33 +97,19 @@ class EventRegistrationController extends Controller
         $event = $this->registrationService->findEvent($key);
         $payload = $request->validated()['draft_data'] ?? [];
 
-        $existingDraft = $this->registrationService->getDraft($request->user()->id, $event->id);
-        if ($request->hasFile("draft_data.payment_proof")) {
-            if ($existingDraft && isset($existingDraft->draft_data['payment_proof'])){
-                $oldPath = $existingDraft->draft_data['payment_proof'];
-                if (Storage::disk('public')->exists($oldPath)) {
-                    Storage::disk('public')->delete($oldPath);
-                }
-            }
-            $path = $request->file("draft_data.payment_proof")->store('payments/draft', 'public');
-            $payload['payment_proof'] = $path;
-        } else {
-            if ($existingDraft && isset($existingDraft->draft_data['payment_proof'])){
-                $payload['payment_proof'] = $existingDraft->draft_data['payment_proof'];
-            } else {
-                $payload['payment_proof'] = null;
-            }
+        if ($request->hasFile('draft_data.payment_proof')) {
+            $payload['payment_proof'] = $request->file('draft_data.payment_proof')->store('payments/draft', 'public');
         }
-        
+
         $dto = new SaveDraftDTO(
             userId: $request->user()->id,
             activityId: $event->id,
             draftData: $payload
         );
-        
+
         $registration = $this->registrationService->saveDraft($dto);
 
-        return $this->success("Draft berhasil disimpan.", new EventRegistrationResource($registration));
+        return $this->success('Draft berhasil disimpan.', new EventRegistrationResource($registration));
     }
 
     public function submitFinal(SubmitEventRequest $request, $key)

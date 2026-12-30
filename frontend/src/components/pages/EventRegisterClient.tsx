@@ -71,9 +71,14 @@ export default function EventRegisterPage() {
     return;
   }
 
-  if (file.type === 'application/pdf') {
-    setPaymentFile(file);
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+  if (!allowedTypes.includes(file.type.toLowerCase())) {
+    setPaymentFile(null);
     setPaymentPreview(null);
+    e.target.value = '';
+    toast.error('ONLY JPG, JPEG, OR PNG IMAGES ARE ALLOWED.', {
+      style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` }
+    });
     return;
   }
 
@@ -486,10 +491,10 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
                 {isPaid && (
                   <div>
                     <label className="block text-[10px] font-bold mb-3 uppercase tracking-[0.2em]" style={{ color: palette.greige }}>
-                      PAYMENT PROOF (JPG/PNG/PDF) *
+                      PAYMENT PROOF (JPG/PNG) *
                     </label>
                     <input 
-                      type="file" accept=".jpg,.jpeg,.png,.pdf"
+                      type="file" accept=".jpg,.jpeg,.png"
                       onChange={handleFileUpload}
                       disabled={!event.is_registration_open}
                       className="w-full text-xs border p-3 cursor-pointer file:mr-4 file:py-2 file:px-4 file:border-0 file:font-bold file:uppercase file:tracking-widest transition-all focus:outline-none focus:border-white/50 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -501,12 +506,6 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
                       <div className="mt-4 border p-2" style={{ borderColor: palette.graphite, backgroundColor: palette.obsidian }}>
                         <p className="text-[9px] font-bold mb-2 uppercase tracking-[0.2em]" style={{ color: palette.greige }}>PREVIEW:</p>
                         <img src={paymentPreview} alt="Payment proof preview" className="w-full mx-auto rounded" style={{ border: `1px solid ${palette.graphite}` }} />
-                      </div>
-                    )}
-                    
-                    {paymentFile && paymentFile.type === 'application/pdf' && (
-                      <div className="mt-4 border p-3 text-center" style={{ borderColor: palette.graphite, backgroundColor: palette.obsidian }}>
-                        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: palette.greige }}>✓ PDF UPLOADED</p>
                       </div>
                     )}
                   </div>
