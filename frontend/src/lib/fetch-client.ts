@@ -54,10 +54,13 @@ export const fetchClient = async <T = any>(path: string, options: FetchClientOpt
             throw new Error('File terlalu besar. Maksimal ukuran file adalah 2MB.');
         }
 
+        const validationErrors = responseData.errors || responseData.data || null;
+
         throw {
             code: responseData.code || res.status,
             message: responseData.message || 'Terjadi Kesalahan',
-            data: responseData.errors || responseData.data || null,
+            data: validationErrors,
+            errors: validationErrors,
             isValidationError: res.status === 422 || responseData.code === 422
         };
     }

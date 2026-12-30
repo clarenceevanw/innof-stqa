@@ -63,9 +63,9 @@ Route::middleware('n8n')->prefix('admin')->group(function () {
 
 Route::middleware('auth:admin')->group(function () {
     Route::prefix('admin')->group(function () {
-        Route::post('/impersonate', [AuthController::class, 'impersonate']);
         Route::get('/dashboard/stats', [DashboardController::class, 'getStats']);
         Route::middleware(['permission:manage_users'])->group(function () {
+            Route::post('/impersonate', [AuthController::class, 'impersonate']);
             Route::get('/users/export', [UserController::class, 'exportUsers']);
             Route::get('/users', [UserController::class, 'index']);
             Route::get('/users/{id}', [UserController::class, 'show']);
@@ -104,11 +104,11 @@ Route::middleware('auth:admin')->group(function () {
             Route::delete('/{key}', [CompetitionController::class, 'destroy']);
         });
 
-        Route::middleware(['permission:scan_attendance'])->prefix('scan')->group(function () {
-            Route::post('/attendance', [ScannerController::class, 'adminCheckIn']);
+        Route::middleware(['permission:scan_attendance'])->group(function () {
+            Route::post('/scan/attendance', [ScannerController::class, 'adminCheckIn']);
+            Route::get('/attendance-logs', [AttendanceLogController::class, 'index']);
+            Route::get('/events/{key}/rotating-qr', [EventController::class, 'getRotatingQr']);
         });
-        Route::middleware(['permission:scan_attendance'])->get('/attendance-logs', [AttendanceLogController::class, 'index']);
-        Route::get('/events/{key}/rotating-qr', [EventController::class, 'getRotatingQr']);
 
         Route::middleware(['permission:manage_divisions'])->prefix('divisions')->group(function () {
             Route::get('/', [DivisionController::class, 'index']);

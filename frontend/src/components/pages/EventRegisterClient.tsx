@@ -230,10 +230,10 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
       router.push('/dashboard/event'); 
     } catch (error: any) {
       if (error.isValidationError) {
-        const validationErrors = error.errors;
+        const validationErrors = error.errors ?? error.data ?? {};
 
-        if (validationErrors.status || validationErrors.quota) {
-          const errorMessage = validationErrors.status ? validationErrors.status[0] : validationErrors.quota[0];
+        if (validationErrors.status?.[0] || validationErrors.quota?.[0]) {
+          const errorMessage = validationErrors.status?.[0] || validationErrors.quota?.[0];
           Swal.fire({
             title: 'ACCESS RESTRICTED',
             text: errorMessage,
@@ -252,12 +252,15 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
         } 
         else {
           setFormErrors(validationErrors);
+          const firstFieldError = Object.values(validationErrors).flat()[0];
           
           Swal.fire({
             title: 'DATA REJECTED',
-            text: isPaid 
-              ? 'Data entry protocol rejected. Please verify your clearance fee proof.'
-              : 'Registration failed. Please try again.',
+            text:
+              (typeof firstFieldError === 'string' && firstFieldError) ||
+              (isPaid
+                ? 'Data entry protocol rejected. Please verify your clearance fee proof.'
+                : 'Registration failed. Please try again.'),
             icon: 'error',
             background: palette.onyx,
             color: palette.stucco,
@@ -444,32 +447,39 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
                       )}
                     </div>
                     
-                    {guestNames.map((name, index) => (
-                      <div key={index} className="flex gap-3">
-                        <div className="flex-1">
-                          <input 
-                            type="text" 
-                            value={name}
-                            onChange={(e) => handleGuestNameChange(index, e.target.value)}
-                            placeholder={`GUEST ${index + 1} NAME`}
-                            disabled={!event.is_registration_open}
-                            className="w-full text-xs border p-3 font-bold uppercase tracking-widest transition-all focus:outline-none focus:border-white/50 disabled:opacity-50 disabled:cursor-not-allowed"
-                            style={{ backgroundColor: palette.obsidian, borderColor: palette.graphite, color: palette.stucco }}
-                          />
+                    {guestNames.map((name, index) => {
+                      const guestFieldError = formErrors?.[`guest_names.${index}`]?.[0];
+                      return (
+                        <div key={index} className="space-y-1">
+                          <div className="flex gap-3">
+                            <div className="flex-1">
+                              <input 
+                                type="text" 
+                                value={name}
+                                onChange={(e) => handleGuestNameChange(index, e.target.value)}
+                                placeholder={`GUEST ${index + 1} NAME`}
+                                disabled={!event.is_registration_open}
+                                className="w-full text-xs border p-3 font-bold uppercase tracking-widest transition-all focus:outline-none focus:border-white/50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                style={{ backgroundColor: palette.obsidian, borderColor: guestFieldError ? '#ef4444' : palette.graphite, color: palette.stucco }}
+                              />
+                            </div>
+                            {index > 0 && (
+                              <button 
+                                type="button" 
+                                onClick={() => handleRemoveGuest(index)}
+                                disabled={!event.is_registration_open}
+                                className="px-4 border transition-colors disabled:opacity-50 hover:bg-red-500/20"
+                                style={{ borderColor: '#ef4444', color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
+                              >
+                                X
+                              </button>
+                            )}
+                          </div>
+                          {guestFieldError && <p className="text-red-500 text-[10px] font-bold uppercase tracking-[0.2em]">⚠️ {guestFieldError}</p>}
                         </div>
-                        {index > 0 && (
-                          <button 
-                            type="button" 
-                            onClick={() => handleRemoveGuest(index)}
-                            disabled={!event.is_registration_open}
-                            className="px-4 border transition-colors disabled:opacity-50 hover:bg-red-500/20"
-                            style={{ borderColor: '#ef4444', color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
-                          >
-                            X
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
+                    {formErrors?.guest_names && <p className="text-red-500 text-[10px] mt-1 font-bold uppercase tracking-[0.2em]">⚠️ {formErrors.guest_names[0]}</p>}
                   </div>
                 )}
 
