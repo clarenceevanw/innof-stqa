@@ -46,8 +46,53 @@ expect()->extend('toBeOne', function () {
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
+use Laravel\Socialite\Contracts\User as SocialiteUser;
+use App\Services\AuthService;
+use Laravel\Socialite\Facades\Socialite;
 
-function something()
+function oauthFixture(string $key): array
 {
-    // ..
+    static $fixtures = null;
+
+    if ($fixtures === null) {
+        $fixtures = json_decode(
+            file_get_contents(base_path('tests/Fixtures/google_oauth_users.json')),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+    }
+
+    return $fixtures[$key];
+}
+
+function authService(): AuthService
+{
+    return app(AuthService::class);
+}
+
+function mockSocialiteSuccess(array $payload, string $expectedToken = 'valid-google-token'): void
+{
+    $socialiteUser = Mockery::mock(SocialiteUser::class);
+    $socialiteUser->shouldReceive('getEmail')->andReturn($payload['email']);
+    $socialiteUser->shouldReceive('getName')->andReturn($payload['name']);
+
+    $provider = Mockery::mock(SocialiteProvider::class);
+    $provider->shouldReceive('stateless')->once()->andReturnSelf();
+    $provider->shouldReceive('userFromToken')->with($expectedToken)->once()->andReturn($socialiteUser);
+
+    Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
+}
+
+function mockSocialiteFailure(string $expectedToken = 'expired-token'): void
+{
+    $provider = Mockery::mock(SocialiteProvider::class);
+    $provider->shouldReceive('stateless')->once()->andReturnSelf();
+    $provider->shouldReceive('userFromToken')
+        ->with($expectedToken)
+        ->once()
+        ->andThrow(new RuntimeException('Invalid Google token'));
+
+    Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
 }

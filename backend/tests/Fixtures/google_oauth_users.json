@@ -1,0 +1,32 @@
+{
+  "INTERNAL_STUDENT": {
+    "id": "google-uid-internal-001",
+    "name": "Budi Santoso",
+    "email": "c14220001@john.petra.ac.id",
+    "avatar": "https://example.com/avatars/internal.jpg"
+  },
+  "EXTERNAL_USER": {
+    "id": "google-uid-external-002",
+    "name": "Siti Rahma",
+    "email": "siti.designer@gmail.com",
+    "avatar": "https://example.com/avatars/external.jpg"
+  },
+  "VALID_ADMIN": {
+    "id": "google-uid-admin-003",
+    "name": "Panitia IT Innofashion",
+    "email": "c14220099@john.petra.ac.id",
+    "avatar": "https://example.com/avatars/admin.jpg"
+  },
+  "UNKNOWN_ADMIN": {
+    "id": "google-uid-unknown-004",
+    "name": "Mahasiswa Bukan Panitia",
+    "email": "c14229999@john.petra.ac.id",
+    "avatar": "https://example.com/avatars/unknown.jpg"
+  },
+  "NON_PETRA_ADMIN": {
+    "id": "google-uid-outsider-005",
+    "name": "External Outsider",
+    "email": "outsider@gmail.com",
+    "avatar": "https://example.com/avatars/outsider.jpg"
+  }
+}
