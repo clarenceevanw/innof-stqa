@@ -14,7 +14,7 @@ class UploadChunkRequest extends ApiRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file'],
+            'file' => ['required', 'file', 'max:2048'],
             'file_id' => ['required', 'string', 'alpha_dash:ascii', 'max:100'],
             'file_type' => ['required', 'string', 'in:artwork,concept'],
             'chunk_index' => ['required', 'integer', 'min:0'],
@@ -25,6 +25,7 @@ class UploadChunkRequest extends ApiRequest
     public function messages(): array
     {
         return [
+            'file.max' => 'Chunk file size cannot exceed 2MB.',
             'file_id.alpha_dash' => 'File ID format is invalid.',
             'total_chunks.gt' => 'Total chunks must be greater than chunk index.',
         ];

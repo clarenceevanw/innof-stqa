@@ -18,14 +18,17 @@ class SubmitCompetitionRequest extends ApiRequest
     protected function prepareForValidation()
     {
         if ($this->has('members') && is_array($this->members)) {
-            // Filter: Buang data anggota yang email & namanya kosong
-            $cleanedMembers = array_filter($this->members, function ($member) {
-                return !empty($member['email']) && !empty($member['name']); 
-            });
-            
-            // Re-index array (biar urutannya balik 0, 1, dst) dan timpa request asli
+            $cleanedMembers = array_filter($this->members, function ($member, $index) {
+                $hasName = is_array($member) && trim((string) ($member['name'] ?? '')) !== '';
+                $hasEmail = is_array($member) && trim((string) ($member['email'] ?? '')) !== '';
+                $hasPhone = is_array($member) && trim((string) ($member['phone'] ?? '')) !== '';
+                $hasFile = $this->hasFile("members.{$index}.id_card");
+
+                return $hasName || $hasEmail || $hasPhone || $hasFile;
+            }, ARRAY_FILTER_USE_BOTH);
+
             $this->merge([
-                'members' => array_values($cleanedMembers)
+                'members' => $cleanedMembers,
             ]);
         }
     }

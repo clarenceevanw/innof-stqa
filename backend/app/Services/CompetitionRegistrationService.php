@@ -21,6 +21,7 @@ use App\Models\CompetitionRegistration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -105,32 +106,119 @@ class CompetitionRegistrationService
         return $query->paginate($filters->perPage)->withQueryString();
     }
 
-    public function saveDraft(SaveDraftDTO $dto): CompetitionRegistration
+    public function getIneligibilityReason(Competition $competition, User $user): ?string
     {
-        $registration = $this->registration->where('user_id', $dto->userId)
-            ->where('competition_id', $dto->activityId)
-            ->first();
+        if ($user->type === UserType::INTERNAL && $competition->participant_type === ParticipantType::GROUP->value) {
+            return 'Mahasiswa (INTERNAL) tidak dapat mengikuti lomba Restyling. Lomba ini khusus untuk siswa SMP/SMA (Intermediate).';
+        }
 
-        if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED])) {
+        return null;
+    }
+
+    public function assertEligible(Competition $competition, User $user): void
+    {
+        $reason = $this->getIneligibilityReason($competition, $user);
+        if ($reason !== null) {
             throw ValidationException::withMessages([
-                'status' => ['Data sudah disubmit (Final). Anda tidak bisa mengubah data lagi.']
+                'status' => [$reason],
+            ]);
+        }
+    }
+
+    public function assertRegistrationWindowOpen(Competition $competition): void
+    {
+        if (!$competition->is_active) {
+            throw ValidationException::withMessages([
+                'status' => ['Kompetisi ini sedang tidak aktif.'],
             ]);
         }
 
-        $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED) 
-                        ? StatusRegistration::REJECTED 
-                        : StatusRegistration::DRAFT;
+        if ($competition->registration_open_at && now()->lessThan($competition->registration_open_at)) {
+            throw ValidationException::withMessages([
+                'status' => ['Masa pendaftaran kompetisi belum dibuka.'],
+            ]);
+        }
 
-        return $this->registration->updateOrCreate(
-            [
-                'user_id' => $dto->userId,
-                'competition_id' => $dto->activityId,
-            ],
-            [
-                'draft_data' => $dto->draftData,
-                'status' => $statusToSave,
-            ]
-        );
+        if ($competition->registration_close_at && now()->greaterThan($competition->registration_close_at)) {
+            throw ValidationException::withMessages([
+                'status' => ['Masa pendaftaran kompetisi telah berakhir.'],
+            ]);
+        }
+    }
+
+    public function assertCanUploadSubmission(string $userId, string $competitionId): CompetitionRegistration
+    {
+        $registration = $this->registration->where('user_id', $userId)
+            ->where('competition_id', $competitionId)
+            ->first();
+
+        if (!$registration) {
+            throw ValidationException::withMessages([
+                'status' => ['Pendaftaran tidak ditemukan.'],
+            ]);
+        }
+
+        if ($registration->status !== StatusRegistration::VERIFIED) {
+            throw ValidationException::withMessages([
+                'status' => ['Pendaftaran Anda belum divalidasi oleh admin. Tidak dapat mengumpulkan karya saat ini.'],
+            ]);
+        }
+
+        return $registration;
+    }
+
+    public function saveDraft(SaveDraftDTO $dto): CompetitionRegistration
+    {
+        $user = User::find($dto->userId);
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'user_id' => ['User tidak ditemukan.'],
+            ]);
+        }
+
+        $competition = $this->findCompetition($dto->activityId);
+        $this->assertEligible($competition, $user);
+        $this->assertRegistrationWindowOpen($competition);
+
+        try {
+            return DB::transaction(function () use ($dto) {
+                $registration = $this->registration
+                    ->where('user_id', $dto->userId)
+                    ->where('competition_id', $dto->activityId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED], true)) {
+                    throw ValidationException::withMessages([
+                        'status' => ['Data sudah disubmit (Final). Anda tidak bisa mengubah data lagi.']
+                    ]);
+                }
+
+                $statusToSave = ($registration && $registration->status === StatusRegistration::REJECTED)
+                    ? StatusRegistration::REJECTED
+                    : StatusRegistration::DRAFT;
+
+                if ($registration) {
+                    $registration->update([
+                        'draft_data' => $dto->draftData,
+                        'status' => $statusToSave,
+                    ]);
+
+                    return $registration;
+                }
+
+                return $this->registration->create([
+                    'user_id' => $dto->userId,
+                    'competition_id' => $dto->activityId,
+                    'draft_data' => $dto->draftData,
+                    'status' => $statusToSave,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages([
+                'status' => ['Data pendaftaran sedang diproses. Silakan muat ulang halaman.'],
+            ]);
+        }
     }
     
     public function getDraft(string $userId, string $competitionId): ?CompetitionRegistration
@@ -143,38 +231,63 @@ class CompetitionRegistrationService
 
     public function submitFinal(SubmitCompetitionDTO $dto): CompetitionRegistration
     {
-        // 1. Pengecekan pendaftaran lama
-        $registration = $this->registration->with('user')
-            ->where('user_id', $dto->userId)
-            ->where('competition_id', $dto->competitionId)
-            ->first();
+        $cleanupUploadedFiles = function () use ($dto): void {
+            foreach ($dto->memberFiles as $path) {
+                if (Storage::disk('public')->exists($path)) {
+                    Storage::disk('public')->delete($path);
+                }
+            }
+        };
 
-        if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED])) {
-            throw ValidationException::withMessages([
-                'status' => ['Anda sudah terdaftar di kompetisi ini. Pendaftaran sedang diproses atau sudah diverifikasi.']
-            ]);
-        }
-
-        $draft = $registration ? ($registration->draft_data ?? []) : [];
         $draftFilesMoved = [];
 
-        if (!empty($dto->membersData)) {
-            $seenPhones = [];
-            foreach ($dto->membersData as $index => $memberData) {
-                $phone = $memberData['phone'];
-                if (in_array($phone, $seenPhones)) {
-                    throw ValidationException::withMessages([
-                        "members.{$index}.phone" => ["Nomor WhatsApp ini sudah digunakan oleh anggota lain dalam tim."]
-                    ]);
-                }
-                $seenPhones[] = $phone;
+        try {
+            $leader = User::find($dto->userId);
+            if (!$leader) {
+                throw ValidationException::withMessages([
+                    'user_id' => ['User tidak ditemukan.'],
+                ]);
             }
+
+            $competitionCheck = $this->findCompetition($dto->competitionId);
+            $this->assertEligible($competitionCheck, $leader);
+            $this->assertRegistrationWindowOpen($competitionCheck);
+
+            if (!empty($dto->membersData)) {
+                $seenPhones = [];
+                foreach ($dto->membersData as $index => $memberData) {
+                    $phone = $memberData['phone'];
+                    if (in_array($phone, $seenPhones, true)) {
+                        throw ValidationException::withMessages([
+                            "members.{$index}.phone" => ["Nomor WhatsApp ini sudah digunakan oleh anggota lain dalam tim."]
+                        ]);
+                    }
+                    $seenPhones[] = $phone;
+                }
+            }
+        } catch (\Throwable $e) {
+            $cleanupUploadedFiles();
+            throw $e;
         }
 
         DB::beginTransaction();
 
         try {
-            $competition = Competition::findOrFail($dto->competitionId);
+            $competition = Competition::where('id', $dto->competitionId)->lockForUpdate()->firstOrFail();
+
+            $registration = $this->registration->with('user')
+                ->where('user_id', $dto->userId)
+                ->where('competition_id', $dto->competitionId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($registration && !in_array($registration->status, [StatusRegistration::DRAFT, StatusRegistration::REJECTED], true)) {
+                throw ValidationException::withMessages([
+                    'status' => ['Anda sudah terdaftar di kompetisi ini. Pendaftaran sedang diproses atau sudah diverifikasi.']
+                ]);
+            }
+
+            $draft = $registration ? ($registration->draft_data ?? []) : [];
 
             $totalMembers = 1 + count($dto->membersData);
 
@@ -221,6 +334,7 @@ class CompetitionRegistrationService
                 $dataToSave['user_id']        = $dto->userId;
                 $dataToSave['competition_id'] = $dto->competitionId;
                 $registration = $this->registration->create($dataToSave);
+                $registration->setRelation('user', $leader);
             }
 
             // 5. Masukkan Ketua (Leader)
@@ -269,20 +383,25 @@ class CompetitionRegistrationService
                     [
                         'name'                => $memberData['name'],
                         'phone'               => $memberData['phone'],
-                        'institution'         => $registration->user->institution,
-                        'type'                => $registration->user->type,
+                        'institution'         => $leader->institution,
+                        'type'                => $leader->type,
                         'id_card_path'        => $idCardPath,
                         'is_profile_complete' => false,
                     ]
                 );
 
                 if ($user->wasRecentlyCreated === false) {
-                    $updateData = ['id_card_path' => $idCardPath];
+                    $updateData = [];
+                    if (empty($user->id_card_path)) {
+                        $updateData['id_card_path'] = $idCardPath;
+                    }
                     // Update phone hanya kalau user belum punya phone (hindari overwrite data existing)
                     if (empty($user->phone)) {
                         $updateData['phone'] = $memberData['phone'];
                     }
-                    $user->update($updateData);
+                    if (!empty($updateData)) {
+                        $user->update($updateData);
+                    }
                 }
 
                 $registration->members()->create([
@@ -298,7 +417,7 @@ class CompetitionRegistrationService
                 foreach ($draft['members'] as $draftMember) {
                     if (isset($draftMember['id_card'])) {
                         $oldDraftPath = $draftMember['id_card'];
-                        if (!in_array($oldDraftPath, $draftFilesMoved) && Storage::disk('public')->exists($oldDraftPath)) {
+                        if (!in_array($oldDraftPath, $draftFilesMoved, true) && Storage::disk('public')->exists($oldDraftPath)) {
                             Storage::disk('public')->delete($oldDraftPath);
                         }
                     }
@@ -311,14 +430,24 @@ class CompetitionRegistrationService
 
             return $registration;
 
-        } catch (\Exception $e) {
+        } catch (UniqueConstraintViolationException $e) {
             DB::rollBack();
+            $cleanupUploadedFiles();
 
-            foreach ($dto->memberFiles as $path) {
-                if (Storage::disk('public')->exists($path)) {
-                    Storage::disk('public')->delete($path);
+            foreach ($draftFilesMoved as $movedDraftPath) {
+                $filename  = basename($movedDraftPath);
+                $finalPath = "id_cards/{$filename}";
+                if (Storage::disk('public')->exists($finalPath)) {
+                    Storage::disk('public')->move($finalPath, $movedDraftPath);
                 }
             }
+
+            throw ValidationException::withMessages([
+                'status' => ['Anda sudah terdaftar di kompetisi ini. Pendaftaran sedang diproses atau sudah diverifikasi.'],
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $cleanupUploadedFiles();
 
             foreach ($draftFilesMoved as $movedDraftPath) {
                 $filename  = basename($movedDraftPath);
@@ -387,23 +516,28 @@ class CompetitionRegistrationService
 
     public function updateStatus(UpdateStatusDTO $dto)
     {
-        $registration = $this->registration->with('user')
-                            ->where('id', $dto->registrationId)
-                            ->first();
+        $registration = DB::transaction(function () use ($dto) {
+            $registration = $this->registration->with('user')
+                ->where('id', $dto->registrationId)
+                ->lockForUpdate()
+                ->first();
 
-        if (!$registration) {
-            throw ValidationException::withMessages(['id' => ['Pendaftaran tidak ditemukan.']]);
-        }
+            if (!$registration) {
+                throw ValidationException::withMessages(['id' => ['Pendaftaran tidak ditemukan.']]);
+            }
 
-        if ($registration->status === StatusRegistration::VERIFIED) {
-            throw ValidationException::withMessages(['status' => ['Pendaftaran sudah terverifikasi sebelumnya.']]);
-        }
+            if ($registration->status === StatusRegistration::VERIFIED) {
+                throw ValidationException::withMessages(['status' => ['Pendaftaran sudah terverifikasi sebelumnya.']]);
+            }
 
-        $registration->update([
-            'verified_by' => $dto->verifiedBy,
-            'status' => StatusRegistration::from($dto->status),
-            'rejection_reason' => $dto->status === StatusRegistration::REJECTED->value ? $dto->rejection_reason : null,
-        ]);
+            $registration->update([
+                'verified_by' => $dto->verifiedBy,
+                'status' => StatusRegistration::from($dto->status),
+                'rejection_reason' => $dto->status === StatusRegistration::REJECTED->value ? $dto->rejection_reason : null,
+            ]);
+
+            return $registration->fresh('user');
+        });
 
         try {
             if ($dto->status === StatusRegistration::VERIFIED->value) {

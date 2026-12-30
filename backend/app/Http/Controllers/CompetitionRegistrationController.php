@@ -17,6 +17,7 @@ use App\Http\Requests\User\SubmissionRequest;
 use App\Services\CompetitionRegistrationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\CompetitionRegistrationsExport;
 
@@ -60,13 +61,8 @@ class CompetitionRegistrationController extends Controller
             'institution'  => $user->institution
         ];
 
-        $isEligible = true;
-        $ineligibilityReason = null;
-        
-        if ($user->type === UserType::INTERNAL && $competition->participant_type === ParticipantType::GROUP->value) {
-            $isEligible = false;
-            $ineligibilityReason = 'Mahasiswa (INTERNAL) tidak dapat mengikuti lomba Restyling. Lomba ini khusus untuk siswa SMP/SMA (Intermediate).';
-        }
+        $ineligibilityReason = $this->registrationService->getIneligibilityReason($competition, $user);
+        $isEligible = $ineligibilityReason === null;
 
         if (!$registration) {
             return $this->success("Belum terdaftar", [
@@ -176,17 +172,17 @@ class CompetitionRegistrationController extends Controller
         }
 
         $memberFiles = [];
-        $membersData = $request->input('members', []);
-        
+        $membersData = $request->validated('members', []);
+
         foreach ($membersData as $index => $memberData) {
             $file = $request->file("members.{$index}.id_card");
-            
+
             if ($file && $file->isValid()) {
-                $email = $memberData['email'] ?? null; 
-                
+                $email = $memberData['email'] ?? null;
+
                 if ($email) {
                     $path = $file->store('id_cards', 'public');
-                    $memberFiles[$email] = $path; 
+                    $memberFiles[$email] = $path;
                 }
             }
         }
@@ -215,7 +211,16 @@ class CompetitionRegistrationController extends Controller
     {
         $user = $request->user();
         $competition = $this->registrationService->findCompetition($key);
-        
+
+        if ($competition->submission_open_at && now()->lessThan($competition->submission_open_at)) {
+            return response()->json([
+                'code' => 403,
+                'success' => false,
+                'message' => 'Masa pengumpulan karya belum dibuka.',
+                'errors' => ['status' => ['Masa pengumpulan karya belum dibuka.']]
+            ], 403);
+        }
+
         if ($competition->submission_close_at && now()->greaterThan($competition->submission_close_at)) {
             return response()->json([
                 'code' => 403,
@@ -225,12 +230,14 @@ class CompetitionRegistrationController extends Controller
             ], 403);
         }
 
+        $this->registrationService->assertCanUploadSubmission($user->id, $competition->id);
+
         $fileId = basename((string) $request->validated('file_id'));
 
-        $artworkTempPath = storage_path("app/public/temp/{$fileId}_artwork.pdf");
-        $conceptTempPath = storage_path("app/public/temp/{$fileId}_concept.pdf");
+        $artworkTempPath = "temp/{$user->id}_{$fileId}_artwork.pdf";
+        $conceptTempPath = "temp/{$user->id}_{$fileId}_concept.pdf";
 
-        if (!file_exists($artworkTempPath) || !file_exists($conceptTempPath)) {
+        if (!Storage::disk('public')->exists($artworkTempPath) || !Storage::disk('public')->exists($conceptTempPath)) {
             return response()->json([
                 'code' => 422,
                 'success' => false,
@@ -239,32 +246,26 @@ class CompetitionRegistrationController extends Controller
             ], 422);
         }
 
-        // Validate max size manually (5MB)
-        if (filesize($artworkTempPath) > 5120 * 1024) {
-            unlink($artworkTempPath);
-            unlink($conceptTempPath);
+        if (Storage::disk('public')->size($artworkTempPath) > 5120 * 1024) {
+            Storage::disk('public')->delete([$artworkTempPath, $conceptTempPath]);
             return response()->json(['code' => 422, 'success' => false, 'message' => 'Artwork file size cannot exceed 5MB.', 'errors' => ['artwork' => ['Artwork file size cannot exceed 5MB.']]], 422);
         }
-        if (filesize($conceptTempPath) > 5120 * 1024) {
-            unlink($artworkTempPath);
-            unlink($conceptTempPath);
+        if (Storage::disk('public')->size($conceptTempPath) > 5120 * 1024) {
+            Storage::disk('public')->delete([$artworkTempPath, $conceptTempPath]);
             return response()->json(['code' => 422, 'success' => false, 'message' => 'Concept file size cannot exceed 5MB.', 'errors' => ['concept' => ['Concept file size cannot exceed 5MB.']]], 422);
         }
 
         $userName = str_replace(' ', '_', $user->name);
         $competitionName = str_replace(' ', '_', $competition->name);
         $timestamp = now()->format('YmdHis');
-        
+
         $artworkFileName = "{$userName}_{$competitionName}_{$timestamp}.pdf";
         $artworkPath = "submissions/artwork/{$artworkFileName}";
-        Storage::disk('public')->put($artworkPath, file_get_contents($artworkTempPath));
-        
+        Storage::disk('public')->move($artworkTempPath, $artworkPath);
+
         $conceptFileName = "{$userName}_Concept_{$competitionName}_{$timestamp}.pdf";
         $conceptPath = "submissions/concept/{$conceptFileName}";
-        Storage::disk('public')->put($conceptPath, file_get_contents($conceptTempPath));
-
-        @unlink($artworkTempPath);
-        @unlink($conceptTempPath);
+        Storage::disk('public')->move($conceptTempPath, $conceptPath);
 
         $dto = $request->toDTO($user->id, $competition->id, $artworkPath, $conceptPath);
 
@@ -275,7 +276,17 @@ class CompetitionRegistrationController extends Controller
 
     public function uploadChunk(UploadChunkRequest $request, $key)
     {
+        $user = $request->user();
         $competition = $this->registrationService->findCompetition($key);
+
+        if ($competition->submission_open_at && now()->lessThan($competition->submission_open_at)) {
+            return response()->json([
+                'code' => 403,
+                'success' => false,
+                'message' => 'Masa pengumpulan karya belum dibuka.',
+                'errors' => ['status' => ['Masa pengumpulan karya belum dibuka.']],
+            ], 403);
+        }
 
         if ($competition->submission_close_at && now()->greaterThan($competition->submission_close_at)) {
             return response()->json([
@@ -286,6 +297,8 @@ class CompetitionRegistrationController extends Controller
             ], 403);
         }
 
+        $this->registrationService->assertCanUploadSubmission($user->id, $competition->id);
+
         $validated = $request->validated();
         $fileId = basename((string) $validated['file_id']);
         $fileType = $validated['file_type'];
@@ -293,36 +306,53 @@ class CompetitionRegistrationController extends Controller
         $totalChunks = (int) $validated['total_chunks'];
         $file = $request->file('file');
 
-        $chunkDir = "chunks/{$fileId}";
+        $chunkDir = "chunks/{$user->id}/{$fileId}";
         $chunkFileName = "{$fileType}_{$chunkIndex}.part";
 
         $file->storeAs($chunkDir, $chunkFileName, 'local');
 
-        if ($chunkIndex === $totalChunks - 1) {
-            $mergedPath = storage_path("app/public/temp/{$fileId}_{$fileType}.pdf");
-            $dir = dirname($mergedPath);
-            if (!file_exists($dir)) {
-                @mkdir($dir, 0777, true);
+        $partPaths = [];
+        for ($i = 0; $i < $totalChunks; $i++) {
+            $partPath = "{$chunkDir}/{$fileType}_{$i}.part";
+            if (!Storage::disk('local')->exists($partPath)) {
+                return $this->success("Chunk {$chunkIndex} uploaded");
             }
+            $partPaths[] = $partPath;
+        }
 
-            $partDir = null;
-            $out = fopen($mergedPath, 'wb');
-            for ($i = 0; $i < $totalChunks; $i++) {
-                $partPath = Storage::disk('local')->path("{$chunkDir}/{$fileType}_{$i}.part");
-                $partDir ??= dirname($partPath);
-                if (file_exists($partPath)) {
-                    $in = fopen($partPath, 'rb');
-                    while ($buff = fread($in, 4096)) {
-                        fwrite($out, $buff);
-                    }
-                    fclose($in);
-                    @unlink($partPath);
-                }
+        $mergedStream = fopen('php://temp', 'w+b');
+        $totalMergedBytes = 0;
+        foreach ($partPaths as $partPath) {
+            $content = Storage::disk('local')->get($partPath);
+            $totalMergedBytes += strlen($content);
+            if ($totalMergedBytes > 5120 * 1024) {
+                fclose($mergedStream);
+                Storage::disk('local')->delete($partPaths);
+                throw ValidationException::withMessages([
+                    'file' => ['Merged PDF size cannot exceed 5MB.'],
+                ]);
             }
-            fclose($out);
-            if ($partDir) {
-                @rmdir($partDir);
-            }
+            fwrite($mergedStream, $content);
+        }
+
+        rewind($mergedStream);
+        $header = fread($mergedStream, 5);
+        if ($header !== '%PDF-') {
+            fclose($mergedStream);
+            Storage::disk('local')->delete($partPaths);
+            throw ValidationException::withMessages([
+                'file' => ['Merged submission file must be a valid PDF document.'],
+            ]);
+        }
+
+        rewind($mergedStream);
+        $mergedTempPath = "temp/{$user->id}_{$fileId}_{$fileType}.pdf";
+        Storage::disk('public')->put($mergedTempPath, $mergedStream);
+        fclose($mergedStream);
+
+        Storage::disk('local')->delete($partPaths);
+        if (empty(Storage::disk('local')->files($chunkDir))) {
+            Storage::disk('local')->deleteDirectory($chunkDir);
         }
 
         return $this->success("Chunk {$chunkIndex} uploaded");
