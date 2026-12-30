@@ -5,7 +5,7 @@ export interface FetchClientOptions extends RequestInit {
 }
 
 export const fetchClient = async <T = any>(path: string, options: FetchClientOptions = {}): Promise<T> => {
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
     const cleanPath = path.startsWith('/') ? path : `/${path}`;
     const url = `${baseUrl}${cleanPath}`;
 

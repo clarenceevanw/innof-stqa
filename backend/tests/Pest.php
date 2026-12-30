@@ -12,7 +12,13 @@
 */
 
 pest()->extend(Tests\TestCase::class)
- // ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+    ->beforeEach(function () {
+        $dbName = config('database.connections.' . config('database.default') . '.database');
+        if (! str_ends_with((string) $dbName, '_test')) {
+            throw new RuntimeException("ABORTED: Unsafe test database [{$dbName}]. Must end with _test.");
+        }
+    })
     ->in('Feature');
 
 /*
