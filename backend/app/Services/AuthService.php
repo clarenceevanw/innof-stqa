@@ -107,7 +107,7 @@ class AuthService
         Log::info("Login Admin: " . $admin->name);
         Log::info("Roles: " . $admin->getRoleNames()->first());
         Log::info("Permissions: " . $admin->getAllPermissions()->pluck('name'));
-        Log::info("Division: " . $admin->division->name ?? 'No Division');
+        Log::info("Division: " . ($admin->division?->name ?? 'No Division'));
 
         $token = $admin->createToken('ADMIN_TOKEN', ['*'], now()->addDay())->plainTextToken;
 
