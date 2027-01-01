@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { userClientService } from '@/services/client/user.client'; 
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import Swal from 'sweetalert2'; 
 import imageCompression from 'browser-image-compression';
 import PhoneInput from '@/components/ui/PhoneInput';
@@ -30,11 +29,12 @@ const getErrorMsg = (err: any) => {
 
 type RegistrationType = 'PARTICIPANT' | 'GUEST' | null;
 
+const REDIRECT_ATTEMPT_KEY = 'innof_profile_redirect_attempts';
+const MAX_REDIRECT_ATTEMPTS = 2;
+
 export function CompleteProfileForm() {
-  const router = useRouter(); 
   const { data: session, status, update } = useSession();
-  const userType = session?.user?.userType; 
-  const queryClient = useQueryClient();
+  const userType = session?.user?.userType;
 
   const { data: statusData, isLoading: isLoadingStatus } = useQuery({
       queryKey: ['profileStatus'],
@@ -130,26 +130,73 @@ export function CompleteProfileForm() {
   };
 
   const isUpdatingRef = useRef(false);
+  const isSubmittingRef = useRef(false);
+  const [syncLoopBlocked, setSyncLoopBlocked] = useState(false);
+
+  const navigateToDashboardWithSession = async (
+    payload: { is_profile_complete: boolean; userType?: 'GUEST' } = { is_profile_complete: true },
+    resetAttempts = false
+  ) => {
+    if (resetAttempts) {
+      sessionStorage.removeItem(REDIRECT_ATTEMPT_KEY);
+    }
+
+    const attempts = Number(sessionStorage.getItem(REDIRECT_ATTEMPT_KEY) || '0');
+    if (attempts >= MAX_REDIRECT_ATTEMPTS) {
+      setSyncLoopBlocked(true);
+      return;
+    }
+
+    const updatedSession = await update(payload);
+    if (updatedSession?.user?.is_profile_complete !== true) {
+      setSyncLoopBlocked(true);
+      return;
+    }
+
+    sessionStorage.setItem(REDIRECT_ATTEMPT_KEY, String(attempts + 1));
+    window.location.replace('/dashboard');
+  };
 
   useEffect(() => {
-    if (statusData?.is_completed) {
-      if (session?.user?.is_profile_complete !== true) {
-        if (!isUpdatingRef.current) {
-          isUpdatingRef.current = true;
-          console.log("[SYSTEM] Sinkronisasi Token...");
-          update({ is_profile_complete: true }).then(() => {
-            setTimeout(() => {
-              window.location.href = '/dashboard';
-            }, 300);
-          }).catch(() => {
-            isUpdatingRef.current = false;
-          });
-        }
-      } else {
-        router.push('/dashboard');
+    if (!statusData) return;
+
+    if (statusData.is_completed) {
+      if (isSubmittingRef.current || isUpdatingRef.current || syncLoopBlocked) {
+        return;
       }
-      return; 
+
+      const attempts = Number(sessionStorage.getItem(REDIRECT_ATTEMPT_KEY) || '0');
+      if (attempts >= MAX_REDIRECT_ATTEMPTS) {
+        setSyncLoopBlocked(true);
+        return;
+      }
+
+      isUpdatingRef.current = true;
+      console.log('[SYSTEM] Sinkronisasi Token...');
+
+      const syncAndGo = async () => {
+        try {
+          if (session?.user?.is_profile_complete !== true) {
+            const updatedSession = await update({ is_profile_complete: true });
+            if (updatedSession?.user?.is_profile_complete !== true) {
+              setSyncLoopBlocked(true);
+              return;
+            }
+          }
+
+          sessionStorage.setItem(REDIRECT_ATTEMPT_KEY, String(attempts + 1));
+          window.location.replace('/dashboard');
+        } catch {
+          isUpdatingRef.current = false;
+          setSyncLoopBlocked(true);
+        }
+      };
+
+      syncAndGo();
+      return;
     }
+
+    sessionStorage.removeItem(REDIRECT_ATTEMPT_KEY);
     
     const data = statusData as any;
     setName(data?.draft_data?.name || data?.profile_data?.name || session?.user?.name || '');
@@ -179,7 +226,7 @@ export function CompleteProfileForm() {
       setNrp(data?.draft_data?.nrp || data?.profile_data?.nrp || '');
       setBatch(data?.draft_data?.batch || data?.profile_data?.batch || '');
     }
-  }, [statusData, session, router, update, userType]);
+  }, [statusData, session, update, userType, syncLoopBlocked]);
 
   const isInitialMount = useRef(true);
   
@@ -245,6 +292,7 @@ export function CompleteProfileForm() {
       });
     }
 
+    isSubmittingRef.current = true;
     setIsLoading(true);
     try {
       const formData = new FormData();
@@ -263,9 +311,9 @@ export function CompleteProfileForm() {
         formData.append('id_card_path', documentFile); 
       }
 
-      await userClientService.submitProfile(formData as any); 
-      await queryClient.invalidateQueries({ queryKey: ['profileStatus'] });
-      await update({ is_profile_complete: true });
+      await userClientService.submitProfile(formData as any);
+      sessionStorage.removeItem(REDIRECT_ATTEMPT_KEY);
+      const updatedSession = await update({ is_profile_complete: true });
       
       await Swal.fire({
         icon: 'success',
@@ -282,11 +330,15 @@ export function CompleteProfileForm() {
         }
       });
 
-      setTimeout(() => {
-        window.location.href = '/dashboard';
-      }, 300);
+      if (updatedSession?.user?.is_profile_complete === true) {
+        sessionStorage.setItem(REDIRECT_ATTEMPT_KEY, '1');
+        window.location.replace('/dashboard');
+      } else {
+        await navigateToDashboardWithSession({ is_profile_complete: true }, true);
+      }
       
     } catch (error: any) {
+      isSubmittingRef.current = false;
       console.error("DEBUG ERROR DARI LARAVEL:", error);
       
       if (error.isValidationError) {
@@ -330,6 +382,7 @@ export function CompleteProfileForm() {
   const handleSubmitGuest = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors(null);
+    isSubmittingRef.current = true;
     setIsLoading(true);
 
     try {
@@ -338,8 +391,8 @@ export function CompleteProfileForm() {
         phone: guestPhone || undefined,
       });
 
-      await queryClient.invalidateQueries({ queryKey: ['profileStatus'] });
-      await update({ is_profile_complete: true, userType: 'GUEST' });
+      sessionStorage.removeItem(REDIRECT_ATTEMPT_KEY);
+      const updatedSession = await update({ is_profile_complete: true, userType: 'GUEST' });
 
       await Swal.fire({
         icon: 'success',
@@ -352,9 +405,15 @@ export function CompleteProfileForm() {
         customClass: { popup: 'border border-[#7b787a] rounded-none', title: 'font-black tracking-[0.2em] uppercase text-xl', confirmButton: 'font-bold tracking-widest uppercase rounded-none px-6 py-2' },
       });
 
-      setTimeout(() => { window.location.href = '/dashboard'; }, 300);
+      if (updatedSession?.user?.is_profile_complete === true) {
+        sessionStorage.setItem(REDIRECT_ATTEMPT_KEY, '1');
+        window.location.replace('/dashboard');
+      } else {
+        await navigateToDashboardWithSession({ is_profile_complete: true, userType: 'GUEST' }, true);
+      }
 
     } catch (error: any) {
+      isSubmittingRef.current = false;
       if (error.isValidationError) {
         setFormErrors(error.errors);
         Swal.fire({
@@ -379,7 +438,46 @@ export function CompleteProfileForm() {
     return <div className="relative z-10 text-xs font-bold tracking-[0.4em] uppercase animate-pulse" style={{ color: palette.ash }}>LOADING PROFILE...</div>;
   }
   if (statusData?.is_completed) {
-      return <div className="relative z-10 text-xs font-bold tracking-[0.4em] uppercase" style={{ color: palette.stucco }}>PROFILE COMPLETED. REDIRECTING...</div>;
+    if (syncLoopBlocked) {
+      return (
+        <div className="relative z-10 w-full max-w-lg mx-auto px-4 my-10">
+          <div
+            className="p-8 border bg-black/40 backdrop-blur-md space-y-4 text-center"
+            style={{ borderColor: palette.graphite }}
+          >
+            <p className="text-xs font-bold tracking-[0.3em] uppercase" style={{ color: palette.stucco }}>
+              PROFILE COMPLETED — SESSION SYNC REQUIRED
+            </p>
+            <p className="text-xs leading-relaxed" style={{ color: palette.ash }}>
+              Profil Anda sudah tersimpan, tetapi sesi browser belum diperbarui. Klik tombol di bawah untuk sinkronisasi atau login ulang.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSyncLoopBlocked(false);
+                  void navigateToDashboardWithSession({ is_profile_complete: true }, true);
+                }}
+                className="flex-1 py-3 px-4 font-bold text-xs uppercase tracking-widest cursor-pointer"
+                style={{ backgroundColor: palette.stucco, color: palette.onyx }}
+              >
+                SYNC & GO TO DASHBOARD
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOut({ callbackUrl: '/login' })}
+                className="flex-1 py-3 px-4 font-bold text-xs uppercase tracking-widest border cursor-pointer"
+                style={{ borderColor: palette.graphite, color: palette.stucco, backgroundColor: palette.obsidian }}
+              >
+                SIGN OUT & RE-LOGIN
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return <div className="relative z-10 text-xs font-bold tracking-[0.4em] uppercase" style={{ color: palette.stucco }}>PROFILE COMPLETED. REDIRECTING...</div>;
   }
   if (!userType) return null;
 
