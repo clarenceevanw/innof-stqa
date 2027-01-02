@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import Swal from 'sweetalert2';
 import EventRegisterClient from '@/components/pages/EventRegisterClient';
-import { server } from '../../mocks/server';
-import eventFixtures from '../../fixtures/event_register.json';
+import { server } from '../mocks/server';
+import eventFixtures from '../fixtures/event_register.json';
 
 const API_URL = 'http://127.0.0.1:8000';
 const pushMock = vi.fn();
