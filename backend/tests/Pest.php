@@ -49,6 +49,7 @@ expect()->extend('toBeOne', function () {
 use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use App\Services\AuthService;
+use App\Services\AttendanceService;
 use Laravel\Socialite\Facades\Socialite;
 
 function oauthFixture(string $key): array
@@ -67,9 +68,30 @@ function oauthFixture(string $key): array
     return $fixtures[$key];
 }
 
+function n8nFixture(string $key): array
+{
+    static $fixtures = null;
+
+    if ($fixtures === null) {
+        $fixtures = json_decode(
+            file_get_contents(base_path('tests/Fixtures/n8n_webhook_payloads.json')),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+    }
+
+    return $fixtures[$key];
+}
+
 function authService(): AuthService
 {
     return app(AuthService::class);
+}
+
+function attendanceService(): AttendanceService
+{
+    return app(AttendanceService::class);
 }
 
 function mockSocialiteSuccess(array $payload, string $expectedToken = 'valid-google-token'): void
