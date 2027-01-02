@@ -83,9 +83,11 @@ export default function EventRegisterPage() {
   }
 
   setIsCompressing(true);
+  let fileToSave: File = file;
   try {
     const options = { maxSizeMB: 0.5, maxWidthOrHeight: 1280, useWebWorker: true };
     const compressedFile = await imageCompression(file, options);
+    fileToSave = compressedFile;
     setPaymentFile(compressedFile);
     
     // Create preview
@@ -105,6 +107,17 @@ export default function EventRegisterPage() {
     reader.readAsDataURL(file);
   } finally {
     setIsCompressing(false);
+  }
+
+  if (isPaid && !isAlreadyRegistered && !isEligibilityLocked && !isSubmitting) {
+    try {
+      await eventClientService.saveDraft(key, fileToSave);
+      toast.success('Draft payment proof saved.', {
+        style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` }
+      });
+    } catch {
+      // Non-blocking: user can still submit directly on final submit
+    }
   }
 };
 
@@ -143,6 +156,8 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
 
   // 🔥 2. EFEK USIR USER KALAU UDAH DAFTAR ATAU TIDAK ELIGIBLE 🔥
   const isEligibilityLocked = regStatus?.is_locked && !!regStatus?.eligibility_error;
+  const existingDraftPayment = (regStatus?.draft_data as { payment_proof?: string } | undefined)?.payment_proof;
+  const activePaymentPreview = paymentPreview || (existingDraftPayment ? `${process.env.NEXT_PUBLIC_API_URL || ''}/storage/${existingDraftPayment}` : null);
 
   React.useEffect(() => {
     if (isEligibilityLocked) {
@@ -186,7 +201,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
     e.preventDefault();
     setFormErrors(null);
 
-    if (isPaid && !paymentFile) {
+    if (isPaid && !paymentFile && !existingDraftPayment) {
       return toast.error('PAYMENT PROOF IS REQUIRED.', {
         style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` }
       });
@@ -226,7 +241,7 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
 
     setIsSubmitting(true);
     try {
-      await eventClientService.submitFinal(key, paymentFile as File, guestNames.filter(n => n.trim()));
+      await eventClientService.submitFinal(key, paymentFile, guestNames.filter(n => n.trim()));
       toast.success('Registration protocol submitted successfully!', {
         style: { background: palette.onyx, color: palette.stucco, border: `1px solid ${palette.graphite}` }
       });
@@ -502,10 +517,10 @@ const { data: regStatus, isLoading: isStatusLoading } = useQuery({
                     />
                     {formErrors?.payment_proof && <p className="text-red-500 text-[10px] mt-2 font-bold uppercase tracking-[0.2em]">⚠️ {formErrors.payment_proof[0]}</p>}
                     
-                    {paymentPreview && (
+                    {activePaymentPreview && (
                       <div className="mt-4 border p-2" style={{ borderColor: palette.graphite, backgroundColor: palette.obsidian }}>
                         <p className="text-[9px] font-bold mb-2 uppercase tracking-[0.2em]" style={{ color: palette.greige }}>PREVIEW:</p>
-                        <img src={paymentPreview} alt="Payment proof preview" className="w-full mx-auto rounded" style={{ border: `1px solid ${palette.graphite}` }} />
+                        <img src={activePaymentPreview} alt="Payment proof preview" className="w-full mx-auto rounded" style={{ border: `1px solid ${palette.graphite}` }} />
                       </div>
                     )}
                   </div>
