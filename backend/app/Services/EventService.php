@@ -143,7 +143,7 @@ class EventService
         $maxTicketsMap = TicketRuleService::calculateMaxTicketsMap($events, $user);
 
         foreach ($events as $event) {
-            $event->setAttribute('dynamic_max_tickets_per_user', $maxTicketsMap[$event->id] ?? ($event->max_tickets_per_user ?? 1));
+            $event->dynamic_max_tickets_per_user = $maxTicketsMap[$event->id] ?? (int) ($event->max_tickets_per_user ?? 1);
         }
     }
 }

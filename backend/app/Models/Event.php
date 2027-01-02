@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Enum\EventCategory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Event extends Model
 {
     use HasUuids;
+
+    public ?int $dynamic_max_tickets_per_user = null;
+
     protected $fillable = [
         'title',
         'slug',
