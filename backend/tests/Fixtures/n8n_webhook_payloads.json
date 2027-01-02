@@ -1,0 +1,22 @@
+{
+  "TICKET_RESOURCE_KEYS": [
+    "Ticket Code",
+    "Registered By",
+    "Email Registered By",
+    "Guest Name",
+    "Ticket Category",
+    "Attended Status",
+    "Check In At",
+    "Check Out At"
+  ],
+  "WEBHOOK_PAYLOAD": {
+    "event_type": "status_updated",
+    "data": {
+      "user_name": "Budi Santoso",
+      "email": "c14220001@john.petra.ac.id",
+      "event_name": "Innofashion Talkshow",
+      "status": "VERIFIED",
+      "message": "Status updated to VERIFIED"
+    }
+  }
+}
