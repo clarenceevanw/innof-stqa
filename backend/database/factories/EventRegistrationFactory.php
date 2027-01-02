@@ -2,16 +2,14 @@
 
 namespace Database\Factories;
 
-use App\Enum\EventCategory;
 use App\Enum\StatusRegistration;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\EventRegistration>
+ * @extends Factory<EventRegistration>
  */
 class EventRegistrationFactory extends Factory
 {
@@ -26,24 +24,7 @@ class EventRegistrationFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'event_id' => function () {
-                $title = fake()->unique()->sentence(3);
-
-                return Event::create([
-                    'title' => $title,
-                    'slug' => Str::slug($title).'-'.Str::lower(Str::random(6)),
-                    'category' => EventCategory::TALKSHOW->value,
-                    'description' => fake()->paragraph(),
-                    'price' => 0,
-                    'quota' => 100,
-                    'max_tickets_per_user' => 1,
-                    'venue' => fake()->city(),
-                    'wa_link' => 'https://chat.whatsapp.com/'.Str::random(12),
-                    'start_time' => now()->addDays(7),
-                    'close_registration_at' => now()->addDays(6),
-                    'is_active' => true,
-                ])->id;
-            },
+            'event_id' => Event::factory(),
             'verified_by' => null,
             'draft_data' => null,
             'payment_proof' => null,

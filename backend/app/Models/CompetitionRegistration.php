@@ -6,11 +6,12 @@ use App\Enum\CompetitionCategory;
 use App\Enum\RegionType;
 use App\Enum\StatusRegistration;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class CompetitionRegistration extends Model
 {
-    use HasUuids;
+    use HasFactory, HasUuids;
     protected $table = 'competition_registrations';
 
     protected $casts = [

@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Enum\EventCategory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Event extends Model
 {
-    use HasUuids;
+    use HasFactory, HasUuids;
     protected $fillable = [
         'title',
         'slug',
